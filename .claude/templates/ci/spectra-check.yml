@@ -1,0 +1,51 @@
+# Spectra gate for pull requests (installed by: python3 .claude/scripts/spectra.py init --ci).
+# Make BOTH jobs required status checks (Settings > Rules > Rulesets, or branch protection):
+#   "spectra-check / spectra-gate"  - spec + plan approved, tasks done, traceability, QA, review, acceptance, living specs
+#   "spectra-check / verify"    - runs [commands].verify from .claude/spectra.toml in CI (the result in report.md is not trusted)
+# Label a PR "no-spectra" to skip the documents gate (dependency bumps, CI-only changes); verify always runs.
+name: spectra-check
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: spectra-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  spectra-gate:
+    if: ${{ !contains(github.event.pull_request.labels.*.name, 'no-spectra') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Spectra change is ready to merge
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$PR_BODY" > "$RUNNER_TEMP/pr.md"
+          python3 .claude/scripts/spectra.py check --ci --pr-body "$RUNNER_TEMP/pr.md"
+
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      # Set up the toolchain that [commands].verify needs, for example:
+      # - uses: actions/setup-node@v4
+      #   with: { node-version: 22, cache: npm }
+      # - run: npm ci
+      - name: Run [commands].verify
+        run: python3 .claude/scripts/spectra.py verify --ci

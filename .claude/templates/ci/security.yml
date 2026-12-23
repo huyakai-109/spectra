@@ -1,0 +1,62 @@
+# Security checks for every pull request and the main branch (NIST SSDF PW.7, PW.8, RV.1; OWASP).
+# Installed by: python3 .claude/scripts/spectra.py init --ci. Make these required status checks:
+#   "security / dependency-review", "security / secrets", "security / sast"
+# Hardening for production: pin every third-party action to a full commit SHA (Dependabot can keep them updated).
+# dependency-review needs the dependency graph (public repos, or private repos with GitHub Code Security).
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+  schedule:
+    - cron: "17 3 * * 1"   # weekly full scan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
+          # deny-licenses: AGPL-3.0, GPL-3.0   # set your licence policy
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: trufflesecurity/trufflehog@main   # pin to a release tag or commit SHA
+        with:
+          extra_args: --results=verified,unknown
+
+  sast:
+    if: github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    container:
+      image: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Semgrep (community rules)
+        run: semgrep scan --config p/default --error --metrics=off
+
+  sbom:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: anchore/sbom-action@v0
+        with:
+          format: spdx-json
+          artifact-name: sbom.spdx.json

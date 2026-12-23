@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mô phỏng một tính năng Spectra</title>
+<meta name="claude:search" content="Interactive click-through of one feature built with the Spectra for Claude Code, in Vietnamese and English (VI / EN switch). Pick step by step, automatic or MVP, then click Next: a vertical flow on the left highlights the current step, and the panel on the right says what you type, what happens and what the kit prints.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1 data-t="h1"></h1>
+    <div class="lang" role="group" aria-label="Language / Ngôn ngữ" id="lang">
+      <button type="button" data-lang="vi" aria-pressed="true" title="Tiếng Việt">VI</button>
+      <button type="button" data-lang="en" aria-pressed="false" title="English">EN</button>
+    </div>
+  </header>
+  <div class="tabs" role="tablist" id="tabs">
+    <button class="tab" role="tab" type="button" data-mode="step" aria-selected="true"><span data-t="tabStep"></span><small data-t="tabStepSub"></small></button>
+    <button class="tab" role="tab" type="button" data-mode="auto" aria-selected="false"><span data-t="tabAuto"></span><small data-t="tabAutoSub"></small></button>
+    <button class="tab" role="tab" type="button" data-mode="mvp" aria-selected="false"><span data-t="tabMvp"></span><small data-t="tabMvpSub"></small></button>
+  </div>
+
+  <div class="main">
+    <nav class="flow" id="flow"></nav>
+    <section class="panel" aria-live="polite">
+      <span class="who" id="who"></span>
+      <h2 id="title"></h2>
+      <div class="part"><h3 data-t="youType"></h3><code class="cmd" id="cmd"></code></div>
+      <div class="part"><h3 data-t="happens"></h3><div id="what"></div><div class="agents" id="agents"></div></div>
+      <div class="part" id="out-part"><h3 id="out-label"></h3><pre class="out" id="out"></pre></div>
+      <div class="nav">
+        <button type="button" id="prev" data-t="prev"></button>
+        <button type="button" id="next" class="go" data-t="next"></button>
+      </div>
+    </section>
+  </div>
+
+  <section class="ifs">
+    <h2 data-t="ifsTitle"></h2>
+    <details><summary data-t="ifAsk"></summary><p data-t-html="ifAskP"></p><code class="cmd">/spectra-run</code></details>
+    <details><summary data-t="ifChange"></summary><p data-t-html="ifChangeP"></p><code class="cmd">spectra approve</code></details>
+    <details><summary data-t="ifRestart"></summary><p data-t-html="ifRestartP"></p><code class="cmd" data-t="ifRestartCmd"></code></details>
+    <details><summary data-t="ifSlices"></summary><p data-t-html="ifSlicesP"></p><code class="cmd">spectra approve slice --run</code></details>
+  </section>
+
+  <p class="note" data-t="note"></p>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

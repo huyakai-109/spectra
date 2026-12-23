@@ -1,0 +1,20 @@
+# CODEOWNERS - who must approve which files in a pull request.
+# Turn on "Require review from Code Owners" in the branch ruleset of main, then UNCOMMENT and fill the lines below
+# with real GitHub users or teams (an unknown user or team makes GitHub ignore the line). The last match wins.
+#
+# Business documents and approvals - product owner / product manager:
+# /docs/product/           @your-org/product-approvers
+# /docs/requirements/      @your-org/product-approvers
+# /docs/features/          @your-org/product-approvers @your-org/tech-leads
+# Technical documents - architects and tech leads:
+# /docs/architecture/      @your-org/tech-leads
+#
+# Gates, CI and agent configuration - tech leads:
+# /.github/                @your-org/tech-leads
+# /.claude/                @your-org/tech-leads
+# /CLAUDE.md               @your-org/tech-leads
+#
+# Source areas - the matching leads:
+# /src/                    @your-org/backend    (API repository) or @your-org/frontend (web repository)
+# /tests/                  @your-org/backend
+# /infra/                  @your-org/platform

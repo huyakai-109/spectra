@@ -1,0 +1,66 @@
+# Spectra settings - edit, then commit. Changes to this file are reviewed (CODEOWNERS) because they change the gates.
+# Check it with: python3 .claude/scripts/spectra.py doctor
+
+[project]
+name = ""          # set with: python3 .claude/scripts/spectra.py init --name "My product"
+stack = ""         # dotnet | react | none; empty = init detects it (*.sln/*.csproj, or package.json with react + vite)
+
+[language]
+chat = "auto"      # language Claude talks to you in: "auto" (match you), "vi", "en", ...
+docs = "en"        # language of the content in docs/ documents (headings, IDs and Given/When/Then stay in English)
+
+[commands]
+verify = ""        # ONE command that runs lint + type check + tests (+ build). MUST exit non-zero on failure.
+                   # e.g. "npm run lint && npm test"  |  "ruff check . && pytest -q"  |  "make verify"
+security = ""      # optional local security scan run after verify, e.g. "semgrep scan --config p/default --error"
+
+[gates]
+code = "enforce"         # enforce = no source edits without approved tasks.md | ask = Claude asks you | off
+bash_writes = "enforce"  # the same gate for shell commands that write files (sed -i, >, tee, cp, formatters...)
+lint = "error"           # error = approve/check refuse incomplete or untraceable documents | warn | off
+require_acceptance = true
+free_paths = ["docs/**", "*.md"]   # always editable (no approved tasks needed)
+on_hook_error = "ask"    # if the guard itself crashes: ask before write actions | allow
+
+[guard]
+secret_files = [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*", "id_ed25519*",
+                "**/secrets/**", "*.tfstate", "*.tfstate.*", ".npmrc", ".pypirc", "**/.aws/credentials"]
+allow_files = [".env.example", ".env.sample", ".env.template", "*.pub"]
+protected_paths = [".claude/**", ".github/workflows/**", ".github/CODEOWNERS", "CODEOWNERS",
+                   "docs/CODEOWNERS", ".gitlab-ci.yml", ".pre-commit-config.yaml"]
+protected_mode = "ask"   # editing protected paths: ask | deny
+protected_branches = ["main", "master", "release/*", "production"]
+# deploy_prod = [...]     # regexes for production deploy commands (always blocked); defaults live in spectra.py
+# risky_commands = [...]  # regexes that need your confirmation (terraform apply, kubectl apply, docker push, ...)
+
+[roles]
+read_only = ["code-reviewer", "security-reviewer"]   # agents that may not change any file
+docs_only = ["project-manager", "ux-designer", "system-architect"]
+
+[areas]
+# Optional: where each lead may edit source code (gitignore-like globs). Empty = no limit.
+backend = []       # e.g. ["services/**", "api/**", "db/**"]
+frontend = []      # e.g. ["web/**", "packages/ui/**"]
+infra = []         # e.g. ["infra/**", "deploy/**", "Dockerfile", "docker-compose*.yml", ".github/**"]
+qa = []            # e.g. ["e2e/**", "tests/**"]
+mode = "ask"       # a lead editing outside its area: ask | deny
+
+[autonomy]
+# People write and approve docs/features/NNNN-slug/spec.md. Then the AI team derives requirements and design (stop 1),
+# plans the tasks (stop 2) and builds, verifies, tests, reviews, fixes and opens a pull request.
+mode = "autopilot"       # autopilot = --run may start background runs | supervised = no background runs, always both stops
+max_auto_risk = "high"   # highest risk the policy gate may approve ("medium" = people approve tasks.md of high risk)
+stops = ["design", "plan"]  # after the spec, a run waits for people: design (requirements + design) and plan (tasks.md)
+                         # approve <id> --no-stops skips both for one feature; [] = never stop
+slice_stops = "first"    # spec.md with Slices: first = you look after slice 1 only, then the AI goes on | each | none
+slice_hint_examples = 8  # spec.md without Slices: lint warns above this many acceptance examples (0 = off)
+slice_hint_mockups = 3   # ... or from this many mockup files (0 = off)
+merge = "auto"           # auto = PR + auto-merge: GitHub merges when required checks pass | human = draft PR, people merge
+max_fix_rounds = 3       # failed verify / QA / review rounds before the AI stops and asks you
+stall_limit = 3          # turns in a row without progress before the AI stops and asks you
+run_command = "claude -p \"/spectra-run {id}\" --permission-mode auto"   # started by: approve <id> --run
+
+[security]
+high_risk_keywords = ["auth", "login", "password", "token", "session", "oauth", "permission", "role",
+                      "payment", "card", "billing", "pii", "personal data", "encrypt", "secret",
+                      "migration", "delete account", "upload", "webhook"]

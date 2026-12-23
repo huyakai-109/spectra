@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="674" viewBox="0 0 820 674" role="img" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Spectra: an MVP</title><desc>Describe the whole app once with /spectra-specify --mvp; approve every feature with one command; /spectra-run builds them one after another in the background, each to its own pull request, starting the next one after the merge.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#73726C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="820" height="674" fill="#FFFFFF"/>
+<text x="30" y="36" text-anchor="start" font-size="20" font-weight="700" fill="#2C2C2A">MVP: the whole app, approved once</text>
+<text x="30" y="58" text-anchor="start" font-size="13" font-weight="400" fill="#5F5E5A">You describe the app once; the agents write one spec per feature. One approval, then one pull request per feature, in order.</text>
+<rect x="230" y="90" width="360" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="410.0" y="115.0" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Describe the app: /spectra-specify --mvp</text>
+<text x="410.0" y="133.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0F6E56">mvp.md + one spec and mockups per feature</text>
+<circle cx="250" cy="118.0" r="10" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="250" y="122.0" text-anchor="middle" font-size="11" font-weight="600" fill="#085041">1</text>
+<rect x="230" y="172" width="360" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text x="410.0" y="197.0" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">You approve the whole MVP</text>
+<text x="410.0" y="215.0" text-anchor="middle" font-size="12" font-weight="400" fill="#993C1D">spectra approve mvp --run --no-stops</text>
+<rect x="230" y="278" width="360" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="410.0" y="303.0" text-anchor="middle" font-size="14" font-weight="600" fill="#3C3489">Next feature: design, plan, build</text>
+<text x="410.0" y="321.0" text-anchor="middle" font-size="12" font-weight="400" fill="#534AB7">same agents, no stops (policy gate checks the plan)</text>
+<circle cx="250" cy="306.0" r="10" fill="#FFFFFF" stroke="#534AB7" stroke-width="0.8"/>
+<text x="250" y="310.0" text-anchor="middle" font-size="11" font-weight="600" fill="#3C3489">2</text>
+<rect x="230" y="360" width="360" height="56" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="410.0" y="385.0" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Its PR merges</text>
+<text x="410.0" y="403.0" text-anchor="middle" font-size="12" font-weight="400" fill="#888780">when CI is green</text>
+<circle cx="250" cy="388.0" r="10" fill="#FFFFFF" stroke="#888780" stroke-width="0.8"/>
+<text x="250" y="392.0" text-anchor="middle" font-size="11" font-weight="600" fill="#444441">3</text>
+<rect x="230" y="442" width="360" height="56" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="410.0" y="467.0" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">Queue: go on with the next feature</text>
+<text x="410.0" y="485.0" text-anchor="middle" font-size="12" font-weight="400" fill="#888780">it starts on the merged code</text>
+<circle cx="250" cy="470.0" r="10" fill="#FFFFFF" stroke="#888780" stroke-width="0.8"/>
+<text x="250" y="474.0" text-anchor="middle" font-size="11" font-weight="600" fill="#444441">4</text>
+<rect x="230" y="548" width="360" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="410.0" y="573.0" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">All merged: you deploy</text>
+<text x="410.0" y="591.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0F6E56">runbook in each report.md</text>
+<path d="M410.0 146 L410.0 170" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 228 L410.0 276" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 334 L410.0 358" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 416 L410.0 440" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 498 L410.0 546" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="200" y="244" width="420" height="268" rx="12" fill="none" stroke="#534AB7" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="30" y="262" text-anchor="start" font-size="13" font-weight="600" fill="#3C3489">/spectra-run in the</text>
+<text x="30" y="279" text-anchor="start" font-size="12" font-weight="400" fill="#3C3489">background, one</text>
+<text x="30" y="296" text-anchor="start" font-size="12" font-weight="400" fill="#3C3489">feature at a time</text>
+<path d="M230 470.0 L180 470.0 L180 306.0 L228 306.0" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)" stroke-dasharray="4 3"/>
+<text x="172" y="456.0" text-anchor="end" font-size="12" font-weight="600" fill="#3C3489">repeat:</text>
+<text x="172" y="472.0" text-anchor="end" font-size="12" font-weight="400" fill="#3C3489">0002, 0003 ...</text>
+<rect x="640" y="278" width="150" height="72" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text x="715.0" y="300" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">Stuck?</text>
+<text x="715.0" y="320" text-anchor="middle" font-size="12" font-weight="400" fill="#993C1D">the queue waits:</text>
+<text x="715.0" y="336" text-anchor="middle" font-size="12" font-weight="400" fill="#993C1D">answer in report.md</text>
+<path d="M620 306.0 L638 306.0" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)" stroke-dasharray="4 3"/>
+<text x="640" y="380" text-anchor="start" font-size="12" font-weight="600" fill="#444441">Progress:</text>
+<text x="640" y="396" text-anchor="start" font-size="12" font-weight="600" fill="#444441">spectra queue status</text>
+<text x="640" y="414" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">MVP queue: 1/3 merged,</text>
+<text x="640" y="430" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">now 0002-products</text>
+<rect x="30" y="639" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="50" y="650" text-anchor="start" font-size="12" font-weight="400" fill="#444441">You</text>
+<rect x="95" y="639" width="14" height="14" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="115" y="650" text-anchor="start" font-size="12" font-weight="400" fill="#444441">AI agents</text>
+<rect x="202" y="639" width="14" height="14" rx="3" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="222" y="650" text-anchor="start" font-size="12" font-weight="400" fill="#444441">Engine / GitHub</text>
+<rect x="351" y="639" width="14" height="14" rx="3" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text x="371" y="650" text-anchor="start" font-size="12" font-weight="400" fill="#444441">You approve</text>
+</svg>
