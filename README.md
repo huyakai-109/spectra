@@ -1,7 +1,7 @@
 # Spectra
 
-**Spec-driven development for Claude Code: you write and approve the spec, a team of 9 AI agents turns it into a
-tested, reviewed pull request, and stops where people need to look.**
+**Anthropic's AI-native SDLC playbook, built into Claude Code: you write and approve the spec, a team of 9 AI agents
+turns it into a tested, reviewed pull request, and stops at the gates where people decide.**
 
 ![version](https://img.shields.io/badge/version-1.0.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skills%20%2B%20agents%20%2B%20hooks-8A2BE2)
@@ -9,40 +9,73 @@ tested, reviewed pull request, and stops where people need to look.**
 The name is **Spec** + **tra**ce: everything the AI produces (requirements, design, tasks, code, tests) traces back to
 a section of a spec that a person approved, and the kit checks that it does.
 
-## Why
+## The foundation: the AI-native SDLC playbook
 
-Coding agents write code fast, but a team needs more than code: questions about what the spec leaves out, an API
-agreed before the frontend starts, a test for every acceptance criterion, documents that stay current, and a stop
-before any decision only a person should take. Asking for all of that in every prompt does not scale, and a prompt
-is only a request. Spectra puts the process into the repository:
-- **People decide, the AI does the work.** People write and approve the spec at fixed points; between them the AI
-  team works on its own.
-- **The rules are enforced, not requested.** A Claude Code hook blocks code edits until the plan is approved and
-  blocks the AI from approving its own work; the engine runs the build and tests itself, so no agent can claim a
-  result.
-- **Everything is written down** in `docs/` (spec, requirements, design, plan, report with evidence and decisions)
-  and reviewed in pull requests like code.
+Spectra starts from one source: [The AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook)
+(Anthropic, 2026). Its argument: coding agents made writing code fast, while planning, review and release still move
+at human speed, so the whole lifecycle has to be redesigned around agents, with people approving at defined gates.
+Spectra takes the playbook's principles as its rules:
 
-## What it does
+| Playbook principle | How Spectra applies it |
+|---|---|
+| People stay accountable; their work moves from doing each step to reviewing artifacts at gates | people write and approve the spec, then approve the design and the plan; the AI does the rest |
+| Every stage commits an artifact that the next stage reads | `spec.md` → `requirements.md` + `design.md` → `tasks.md` → code, tests and `report.md`, all in git |
+| Controls move from manual review into configuration and hooks | a hook blocks code edits until the plan is approved, blocks the AI from approving its own work and protects people's documents |
+| The agent that wrote the code does not approve it | reviews run in separate read-only agents; approvals are people-only commands |
+| Git history is the audit trail | every artifact, decision and recorded verification is a versioned file reviewed in pull requests |
 
-- **Four phases per feature: spec → design → plan → build**, with a person approving after the spec, after the
-  design and after the plan. Run them step by step, let the AI go on by itself between approvals, or go straight
-  through for an MVP.
+Spectra is an independent project built on the playbook's ideas; it is not affiliated with or endorsed by Anthropic.
+
+## From the playbook to Spectra, stage by stage
+
+The playbook names the artifacts `intent.md`, `spec.md` and `plan.md`. In Spectra the person-written `spec.md` plays
+the part of the intent, `requirements.md` + `design.md` the part of the playbook's spec, and `tasks.md` the plan.
+
+| Stage | The playbook | Spectra | Status |
+|---|---|---|---|
+| 1. Plan | intent written with Claude, approved by the product owner | `/spectra-specify`: the spec written with the agents (questions, mockups), approved with `spectra approve`; vision, roadmap and business rules from `/spectra-discover` | done |
+| 2. Design | requirements and design in one session, guided by the organisation's skills; concerns flagged | `/spectra-design`: requirements in EARS with acceptance criteria traced to the spec, a contract-first design with the database and a threat model; **stop 1** | done |
+| 3. Build | nothing built without an accepted plan; `CLAUDE.md`, skills, hooks, subagents | `/spectra-plan` then **stop 2**; `/spectra-build`: area leads build test-first in parallel, a hook keeps code locked until the plan is approved | done |
+| 4. Test | the agent verifies its own work; failing test first for fixes; a fresh-context verifier | the engine runs and records the verify command; QA checks every acceptance criterion; read-only code, architecture and security reviews; up to 3 fix rounds | done |
+| 5. Deploy | layered agentic review, agents write only through pull requests, production gated by a release authorisation | review workflow and security scans in CI; `ship` turns on auto-merge only when the ruleset requires the checks; production deployment stays with people, with the runbook the AI writes | partly |
+| 6. Maintain | a headless loop that turns production findings into the next intent | runbooks and SLOs drafted in `docs/operations/` | planned |
+
+## What Spectra adds to the playbook
+
+- **An engine that runs the lifecycle.** `spectra.py` reads the documents and recorded results, decides each next
+  step (`spectra next`) and refuses to move on when a gate is not met, so the order of the stages does not depend
+  on the model following instructions.
+- **Recorded verification.** The engine runs the build and the tests itself; no agent can report a result it did
+  not get.
+- **Traceability.** Every acceptance criterion traces to a requirement, a test and its evidence (`spectra trace`).
 - **A team of 9 agents** with clear roles: project manager, UX designer, system architect, backend lead, frontend
   lead, DevOps engineer, QA engineer, code reviewer, security reviewer.
-- **Requirements you can test:** acceptance criteria in Given/When/Then, each traced to the spec and to the tests
-  that prove it (`spectra trace`).
-- **Contract first:** the API is designed and approved before code; the frontend builds against it.
-- **Test-first build:** the leads code in parallel by area, tests first; QA checks every criterion; code and security
-  review; up to 3 fix rounds, then the AI stops and asks.
-- **A pull request with auto-merge** when every required check passes on GitHub. Deploying to production stays with
-  people, with a runbook the AI writes.
-- **Living architecture:** `docs/architecture/overview.md` describes the system as built, with diagrams of the
-  system and the database in one drawing style, kept current after each feature.
-- **An MVP in one go:** describe the whole app once, approve once, and the AI builds the features one after another,
-  one pull request each.
-- **Team standards included:** rules for a layered .NET API and a React frontend, loaded only when the AI edits a
-  matching file.
+- **Risk levels.** Medium risk needs a threat model, high risk a STRIDE table and a security review; sensitive words
+  in a low-risk spec trigger a re-check.
+- **Three ways to run** the same gates: step by step, automatic between approvals, or straight through, plus an
+  **MVP mode** that approves a whole first release once and builds it feature by feature, one pull request each.
+- **Large features:** clickable mockups approved with the spec, slices with a stop after the first, and restart.
+- **Living architecture:** the system and its database described and drawn in one style, kept current after each
+  feature (`spectra draw`).
+- **Team standards** for a layered .NET API and a React frontend, loaded only when the AI edits a matching file.
+
+## Roadmap: the rest of the playbook
+
+Measured against the playbook's plays, in the order Spectra will close the gaps:
+
+| Next | Play |
+|---|---|
+| people (code owners) approve high-risk pull requests; auto-merge only for low and medium risk | AI in the PR review loop |
+| a hook that locks test files while a bug is being fixed | Give Claude a feedback loop |
+| a `REVIEW.md` for the review workflow, and `@claude` comments fixed by the agent | AI in the PR review loop |
+| check that the files a change touched are the ones its `tasks.md` names | Plan mode as default |
+| fix failing CI checks after the pull request opens, until it is green | AI in the PR review loop |
+| parallel leads in separate git worktrees; a verifier agent that runs the app | Parallel sessions and subagents |
+| `spectra metrics`: first-pass merge rate, approval-to-merge time, fix rounds, wait time at each gate | every stage |
+| release authorisation per environment (dev, staging, production) instead of a blanket production block | Hooks as approval gates; CI/CD |
+| an eval suite of real tasks that runs whenever `CLAUDE.md`, a skill or a hook changes | Continuous evals in CI |
+| a managed-settings template for organisations | Managed settings |
+| Maintain: scheduled scans and alerts turned into a draft spec for people to approve | Closing the loop |
 
 ## How it works
 
@@ -54,9 +87,6 @@ is only a request. Spectra puts the process into the repository:
 | Hooks | run before every tool call in Claude Code: block code edits without an approved plan, block the AI from approving, protect secrets and people's documents | `.claude/settings.json` |
 | Documents | the spec and everything derived from it, with front matter saying who wrote each file | `docs/` |
 | CI | GitHub Actions: the documents gate, the verify command, secret and code scanning; the ruleset decides what may merge | `.github/` (`init --ci`) |
-
-The AI never decides alone whether a phase is done: the engine reads the documents and the recorded results and
-says what comes next, and the hook makes sure the AI cannot skip it.
 
 ## One feature: four phases, three approvals
 
@@ -107,42 +137,6 @@ Once Spectra is in your repository, the agents describe **your** system in `docs
 containers, the main flows, deployment and the database, and each feature's `design.md` shows what it changes. The
 diagrams follow one drawing style ([example](visualize/assets/example-containers.svg)); what they show always comes
 from your code. Details: [guide/usage.md](guide/usage.md#your-system-drawn-system-design-and-database).
-
-## Built on
-
-Spectra does not invent a method. It wires known engineering practices into one flow and makes the AI follow them.
-
-| Practice | Used for |
-|---|---|
-| Spec-driven development | the spec is the source of truth; requirements, design and tasks are derived from it |
-| Stage-gate process (Robert G. Cooper) | phases with a gate between them where a person decides go or stop |
-| EARS (Alistair Mavin) and Given/When/Then | requirements and acceptance criteria that can be tested |
-| arc42 (Gernot Starke, Peter Hruschka) and the C4 model (Simon Brown) | the architecture description and its diagrams |
-| Architecture Decision Records (Michael Nygard), MADR format | decisions people take, which the AI only proposes |
-| ISO/IEC 25010, ISO/IEC/IEEE 42010 | quality goals, and architecture described per stakeholder concern |
-| Test-driven development (Kent Beck) | tests first; every bug fix starts with a failing test |
-| STRIDE threat modelling | the security section of a design, required for high-risk features |
-| Contract-first APIs (OpenAPI) | the contract between the API and the frontend |
-| Expand → migrate → contract | database changes that never break the running version |
-| Twelve-factor app, OpenTelemetry, SLSA, SBOM | configuration, observability and supply chain in the team standard |
-| Trunk-based development and DORA metrics | short-lived branches, one pull request per feature, small changes |
-| WCAG 2.2 AA and Core Web Vitals | accessibility and performance targets for the frontend |
-
-## Related work
-
-Spectra belongs to the same movement as these, and borrows from them. It is not affiliated with any of them.
-
-- **AI-native SDLC.** Anthropic's *AI-native SDLC playbook* describes a lifecycle where intent, specs, plans, code
-  and evidence pass between people and agents, with people concentrating their attention at the gates. Spectra
-  implements the plan, design, build and test stages of that idea inside Claude Code; deployment and operations stay
-  with people.
-- **AI-DLC (AWS).** In AWS's AI-Driven Development Lifecycle the AI proposes a plan and asks questions, the team
-  approves it, then the AI implements and the team verifies. Spectra follows the same loop and adds enforcement: the
-  approval is checked by the engine and the hook, not only asked for.
-- **Kiro and GitHub Spec Kit.** Kiro (AWS) splits a spec into `requirements.md` in EARS, `design.md` and `tasks.md`;
-  Spec Kit (GitHub) brings spec-driven development to several coding agents. Spectra uses the same three documents,
-  with a short human-written `spec.md` in front of them, and adds a team of agents, hard gates, recorded
-  verification and CI.
 
 ## Requirements
 

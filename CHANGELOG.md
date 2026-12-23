@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- README built on Anthropic's AI-native SDLC playbook: the playbook's principles, Spectra stage by stage,
+  what Spectra adds, and a roadmap measured against the playbook's plays.
+
 ## 1.0.0 - 2026-12-23
 
 First public release of Spectra, spec-driven development for Claude Code.
