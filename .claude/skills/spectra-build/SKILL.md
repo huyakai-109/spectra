@@ -11,17 +11,19 @@ Phase 4 of 4: spec -> design -> plan -> **build**. tasks.md is approved, so code
 1. No feature given: use the active one (`python3 .claude/scripts/spectra.py next --json` names it). Read
    `.claude/skills/spectra-run/SKILL.md` and follow its **Start**, **Loop**, **Questions during the run**,
    **Never** and **Stop** sections, with one limit: do only the actions whose `phase` in `next <id> --json` is
-   `build` (`build`, `verify`, `qa`, `review`, `security-review`, `fix`, `next-slice`, `deliver-prep`, `open-pr`,
-   `ship`). If `next` names a design or plan action, the documents changed after approval: stop and tell the user
+   `build` (`red`, `build`, `verify`, `qa`, `review`, `security-review`, `fix`, `next-slice`, `deliver-prep`,
+   `open-pr`, `ship`). If `next` names a design or plan action, the documents changed after approval: stop and tell the user
    which stop to pass again.
 2. Commits: one per finished task or fix (`feat(<id>): ...`, `test(<id>): ...`) on `feat/<id>-<slug>`; never on a
    protected branch.
-3. A lead reports a **Deviation** (the contract or the plan cannot work as written): stop and explain it. A different
+3. `check` and `deliver-prep` list files changed outside tasks.md: the owning lead names each one and why under
+   report.md > Decisions and assumptions (or reverts it).
+4. A lead reports a **Deviation** (the contract or the plan cannot work as written): stop and explain it. A different
    approach means updating design.md or tasks.md, which reopens that stop for people; anything against spec.md goes
    to the user.
-4. `[autonomy].merge = "human"`: after delivery prep, show the project-manager's acceptance recommendation and ask
+5. `[autonomy].merge = "human"`, or `[autonomy].human_review` covers this feature's risk: after delivery prep, show the project-manager's acceptance recommendation and ask
    the user to run `spectra accept <id>` themselves (or `spectra accept <id> --reject "reason"`; a rejection becomes rework
    when this skill or `/spectra-run` runs again).
-5. Stop when `next` says `wait-human` (a slice to try, an acceptance), `blocked` or `done`. Production deploy is a
+6. Stop when `next` says `wait-human` (a slice to try, an acceptance), `blocked` or `done`. Production deploy is a
    person's action: hand over the runbook in report.md > Release (ordered steps, migrations, what to watch after
    deploy, rollback) and do not run it.

@@ -16,7 +16,7 @@ How to run Spectra on an MVP, a new feature or existing code. Overview: [README]
 | `/spectra-discover` | set up the repository: vision, roadmap, architecture, repository-specific rules | once per repository; again after big changes (`/spectra-discover architecture`) |
 | `/spectra-specify` | phase 1: write the spec with the agents, with questions and mockups | every feature |
 | `/spectra-design` | phase 2: requirements.md + design.md, then stop 1 | every feature, step by step |
-| `/spectra-plan` | phase 3: tasks.md, then stop 2; `--quick` for a small low-risk change without spec or design | every feature, step by step |
+| `/spectra-plan` | phase 3: tasks.md, then stop 2; `--quick` for a small low-risk change without spec or design; `--bug` for a bug fix | every feature, step by step |
 | `/spectra-build` | phase 4: code, verify, QA, review, delivery, pull request | every feature, step by step |
 | `/spectra-run` | phases 2-4 on its own, up to the next stop (started by `--run`) | automatic runs, or to resume |
 | `/spectra-status` | progress, and what the AI is waiting for | whenever you want |
@@ -95,7 +95,10 @@ To let the AI go on by itself after an approval, add `--run` to it (`spectra app
    tests: the AI opens a draft PR and people merge (`spectra accept`).
 5. **Few tests around the code you will touch?** Make the first spec "tests for <area>": characterisation tests that
    pin today's behaviour. Bug fixes always start with a failing test.
-6. **Small fixes** do not need a full spec: `/spectra-plan --quick <change>` (low risk only).
+6. **Small fixes** do not need a full spec: `/spectra-plan --quick <change>` (low risk only). **Bugs:**
+   `/spectra-plan --bug <the bug>`: the AI first writes a test that fails because of the bug and records it
+   (`spectra red`); the hook then locks that test until the pull request is open, so the fix goes into the code.
+   If the test itself is wrong, you run `spectra unlock`.
 7. **Where the code differs from the standard**, the AI follows the existing code and records the difference in
    `report.md`. It only touches the files its plan names, so a clean-up the spec did not ask for is its own spec.
 
@@ -110,6 +113,32 @@ To let the AI go on by itself after an approval, add `--run` to it (`spectra app
 - **Wrong direction:** `spectra restart --reason "..."` keeps the attempt in `attempts/N/` and sends the spec back to
   draft.
 - **Progress:** `/spectra-status`.
+
+### Bug fix: the bug lane
+
+**Use it when** a feature that already exists works wrong, the cause is likely small, and the risk is low: a wrong
+total, a filter that drops rows, a button that does not save. You open it yourself when you find or receive the bug;
+the kit does not detect bugs.
+
+**Do not use it** for a new feature or a change of what a feature should do (that is a spec: `/spectra-specify`), or
+for a bug in sign-in, permissions, payments, personal data, a migration or infrastructure: those go through
+`/spectra-specify` and the full flow, where a bug fix still starts with a failing test but the test is not locked.
+
+**How it runs:**
+```text
+/spectra-plan --bug Discount applied twice: 100 with a code of 10 shows 80   # tasks.md with how to reproduce
+spectra approve plan                                                       # you approve the plan
+/spectra-build                                                             # the steps below
+```
+1. The AI writes a test that reproduces the bug and runs `spectra red --test <file>`. The engine runs verify and
+   requires it to **fail**; a test that passes does not show the bug and is refused.
+2. From then on the hook blocks the AI from editing that test, by the edit tools or by the shell, until the pull
+   request is open. The only way to make it pass is to fix the code.
+3. Before delivery the engine checks that the test is unchanged. The pull request waits for people to review and
+   accept it, like the quick lane.
+4. If the test itself is wrong (it misread the requirement), you check it and run `spectra unlock`.
+
+![The bug lane](../visualize/assets/flow-bug.svg)
 
 ### Tips for good results
 1. **Spend the time in `/spectra-specify`.** The spec decides almost everything: answer the agents' questions fully,

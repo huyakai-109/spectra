@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="756" viewBox="0 0 820 756" role="img" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif">
+<title>Spectra: a bug fix</title><desc>A bug fix in the bug lane: you describe the bug with /spectra-plan --bug and approve the plan; the AI first writes a test that fails because of the bug and records it with spectra red, the hook locks that test, the AI fixes the code until verify passes, and the lock ends when the pull request opens. Only a person can unlock a wrong test.</desc>
+<defs><marker id="a" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="#73726C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>
+<rect width="820" height="756" fill="#FFFFFF"/>
+<text x="30" y="36" text-anchor="start" font-size="20" font-weight="700" fill="#2C2C2A">Bug fix: the bug lane</text>
+<text x="30" y="58" text-anchor="start" font-size="13" font-weight="400" fill="#5F5E5A">For a feature that exists and works wrong. The fix starts with a test that fails because of the bug; the AI may not change that test.</text>
+<rect x="230" y="90" width="360" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="410.0" y="115.0" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Found a bug: /spectra-plan --bug</text>
+<text x="410.0" y="133.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0F6E56">describe what is wrong and how to reproduce it</text>
+<circle cx="250" cy="118.0" r="10" fill="#FFFFFF" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="250" y="122.0" text-anchor="middle" font-size="11" font-weight="600" fill="#085041">1</text>
+<rect x="230" y="172" width="360" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text x="410.0" y="197.0" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">You approve the plan</text>
+<text x="410.0" y="215.0" text-anchor="middle" font-size="12" font-weight="400" fill="#993C1D">spectra approve plan</text>
+<rect x="230" y="278" width="360" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="410.0" y="303.0" text-anchor="middle" font-size="14" font-weight="600" fill="#3C3489">Failing test first</text>
+<text x="410.0" y="321.0" text-anchor="middle" font-size="12" font-weight="400" fill="#534AB7">it shows the bug; spectra red: verify fails</text>
+<circle cx="250" cy="306.0" r="10" fill="#FFFFFF" stroke="#534AB7" stroke-width="0.8"/>
+<text x="250" y="310.0" text-anchor="middle" font-size="11" font-weight="600" fill="#3C3489">2</text>
+<rect x="230" y="360" width="360" height="56" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="410.0" y="385.0" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">The test is locked</text>
+<text x="410.0" y="403.0" text-anchor="middle" font-size="12" font-weight="400" fill="#888780">the hook blocks every edit to it</text>
+<rect x="230" y="442" width="360" height="56" rx="8" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="410.0" y="467.0" text-anchor="middle" font-size="14" font-weight="600" fill="#3C3489">Fix the code</text>
+<text x="410.0" y="485.0" text-anchor="middle" font-size="12" font-weight="400" fill="#534AB7">until verify passes</text>
+<circle cx="250" cy="470.0" r="10" fill="#FFFFFF" stroke="#534AB7" stroke-width="0.8"/>
+<text x="250" y="474.0" text-anchor="middle" font-size="11" font-weight="600" fill="#3C3489">3</text>
+<rect x="230" y="548" width="360" height="56" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="410.0" y="573.0" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">The PR opens: the lock ends</text>
+<text x="410.0" y="591.0" text-anchor="middle" font-size="12" font-weight="400" fill="#888780">people review, accept and merge</text>
+<rect x="230" y="630" width="360" height="56" rx="8" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="410.0" y="655.0" text-anchor="middle" font-size="14" font-weight="600" fill="#085041">Deploy</text>
+<text x="410.0" y="673.0" text-anchor="middle" font-size="12" font-weight="400" fill="#0F6E56">runbook in report.md</text>
+<path d="M410.0 146 L410.0 170" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 228 L410.0 276" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 334 L410.0 358" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 416 L410.0 440" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 498 L410.0 546" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<path d="M410.0 604 L410.0 628" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)"/>
+<rect x="200" y="244" width="420" height="268" rx="12" fill="none" stroke="#534AB7" stroke-width="1" stroke-dasharray="6 4"/>
+<text x="30" y="262" text-anchor="start" font-size="13" font-weight="600" fill="#3C3489">/spectra-build</text>
+<text x="30" y="279" text-anchor="start" font-size="12" font-weight="400" fill="#3C3489">test first,</text>
+<text x="30" y="296" text-anchor="start" font-size="12" font-weight="400" fill="#3C3489">then the fix</text>
+<rect x="640" y="360" width="150" height="56" rx="8" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text x="715.0" y="385.0" text-anchor="middle" font-size="14" font-weight="600" fill="#712B13">Test itself wrong?</text>
+<text x="715.0" y="403.0" text-anchor="middle" font-size="12" font-weight="400" fill="#993C1D">you: spectra unlock</text>
+<path d="M620 388.0 L638 388.0" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)" stroke-dasharray="4 3"/>
+<rect x="640" y="442" width="150" height="56" rx="8" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="715.0" y="467.0" text-anchor="middle" font-size="14" font-weight="600" fill="#444441">AI edits the test?</text>
+<text x="715.0" y="485.0" text-anchor="middle" font-size="12" font-weight="400" fill="#888780">blocked by the hook</text>
+<path d="M620 470.0 L638 470.0" fill="none" stroke="#73726C" stroke-width="1.3" marker-end="url(#a)" stroke-dasharray="4 3"/>
+<text x="640" y="94" text-anchor="start" font-size="12" font-weight="600" fill="#444441">Use it when</text>
+<text x="640" y="110" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">a feature that exists</text>
+<text x="640" y="126" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">works wrong, low risk</text>
+<text x="640" y="158" text-anchor="start" font-size="12" font-weight="600" fill="#444441">Not for</text>
+<text x="640" y="174" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">new features; sign-in,</text>
+<text x="640" y="190" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">payments, data,</text>
+<text x="640" y="206" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">migrations: use</text>
+<text x="640" y="222" text-anchor="start" font-size="12" font-weight="400" fill="#5F5E5A">/spectra-specify</text>
+<rect x="30" y="721" width="14" height="14" rx="3" fill="#E1F5EE" stroke="#0F6E56" stroke-width="0.8"/>
+<text x="50" y="732" text-anchor="start" font-size="12" font-weight="400" fill="#444441">You</text>
+<rect x="95" y="721" width="14" height="14" rx="3" fill="#EEEDFE" stroke="#534AB7" stroke-width="0.8"/>
+<text x="115" y="732" text-anchor="start" font-size="12" font-weight="400" fill="#444441">AI agents</text>
+<rect x="202" y="721" width="14" height="14" rx="3" fill="#F1EFE8" stroke="#888780" stroke-width="0.8"/>
+<text x="222" y="732" text-anchor="start" font-size="12" font-weight="400" fill="#444441">Engine / GitHub</text>
+<rect x="351" y="721" width="14" height="14" rx="3" fill="#FAECE7" stroke="#993C1D" stroke-width="0.8"/>
+<text x="371" y="732" text-anchor="start" font-size="12" font-weight="400" fill="#444441">You approve</text>
+</svg>

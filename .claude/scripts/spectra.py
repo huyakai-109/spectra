@@ -4,7 +4,7 @@
 Python 3.9+, standard library only. Usage:  python3 .claude/scripts/spectra.py <command>   (Windows: py -3 .claude/scripts/spectra.py ...)
 
   init [--name N] [--set k=v] [--ci]                                          finish setup after copying .claude/ and docs/
-  new <slug> [--title T] [--quick] [--risk low|medium|high]                  start a feature (docs/features/NNNN-slug/spec.md)
+  new <slug> [--title T] [--quick|--bug] [--risk low|medium|high]                start a feature (docs/features/NNNN-slug/spec.md)
   add <id> spec|requirements|design|tasks|report                              add a document to a feature
   capability <name>                                                           create a living spec docs/capabilities/<name>.md
   use <id|none>                                                               set the active change
@@ -39,7 +39,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MIN_PY = (3, 9)
 
 # Documentation layout (docs-as-code). Folder names say WHAT a document is; WHO writes it (people or AI) is a
@@ -118,6 +118,7 @@ DEFAULTS = {
     "autonomy": {
         "mode": "autopilot",          # autopilot | supervised : who approves tasks.md after a human approved the spec
         "max_auto_risk": "high",      # highest risk whose tasks.md the policy gate may approve
+        "human_review": "none",       # none | high | all: pull requests that wait for a code owner instead of auto-merge
         "stops": ["design", "plan"],  # after the spec, a run waits for people here: design (requirements.md +
                                       # design.md) and plan (tasks.md). approve <id> --no-stops skips both for one feature
         "slice_stops": "first",       # first | each | none : after which slices people look (spec.md > Slices)
@@ -134,10 +135,10 @@ AREA_OWNERS = {"backend": "backend-lead", "frontend": "frontend-lead", "infra": 
 WRITE_TOOLS = ("Edit", "Write", "MultiEdit", "NotebookEdit")
 READ_TOOLS = ("Read", "Grep", "Glob", "LS", "NotebookRead")
 OWNED_REPORT_FIELDS = ("verify", "verify_run", "accepted", "accepted_by", "accepted_at", "merge", "slice",
-                       "spec_update")
+                       "spec_update", "red", "red_tests", "red_hash", "red_run", "red_lock")
 APPROVAL_MARKERS = re.compile(r"(?mi)^\s*(status\s*:\s*approved\b|approved_(by|at|hash|commit)\s*:)")
 SPECTRA_BIN = r"(?:\bspectra\.py|(?<![\w/.-])\.?[/\\]?spectra(?:\.cmd)?)['\"]?"   # the engine, or the short command
-BASH_APPROVAL = re.compile(SPECTRA_BIN + r"\s+['\"]?(approve|accept|restart|\$)|approved_hash|approved_commit|accepted_by|"
+BASH_APPROVAL = re.compile(SPECTRA_BIN + r"\s+['\"]?(approve|accept|restart|unlock|\$)|approved_hash|approved_commit|accepted_by|"
                            r"\bwrite_meta\b|\bcmd_(approve|accept)\b|\b(import|from)\s+spectra\b|"
                            r"status\s*:\s*approved|^\s*accepted\s*:\s*(yes|no)", re.M)
 
@@ -568,6 +569,11 @@ class Change:
     @property
     def quick(self) -> bool:
         return not self.doc("spec").exists() and read_doc(self.doc("tasks"))[0].get("lane") == "quick"
+
+    @property
+    def bug(self) -> bool:
+        """Bug lane: a quick change that starts with a failing test, locked until the pull request is open."""
+        return self.quick and str(read_doc(self.doc("tasks"))[0].get("bug", "")).lower() in ("true", "yes")
 
     @property
     def title(self) -> str:
@@ -1312,6 +1318,13 @@ def readiness(root: Path, cfg: dict, c: Change, stage: str = "merge") -> Finding
         f.err(where, "tasks.md has no tasks")
     elif done < total:
         f.err(where, f"{total - done} of {total} tasks are not done")
+    if c.bug:
+        r0 = c.report()
+        if r0.get("red") != "confirmed":
+            f.err(where, f"bug lane: no failing test recorded (run: {PY_CMD} red {int(c.id)} --test <file>)")
+        elif r0.get("red_lock") != "off" and red_hash(root, red_paths(c)) != r0.get("red_hash"):
+            f.err(where, "bug lane: the failing test changed after it was recorded; restore it, or a person checks "
+                         f"it and runs spectra unlock {int(c.id)}")
     lf = lint_change(root, cfg, c, stage)
     mode = cfg["gates"].get("lint", "error")
     if mode == "error":
@@ -1336,7 +1349,7 @@ def readiness(root: Path, cfg: dict, c: Change, stage: str = "merge") -> Finding
         elif c.risk == "medium" and r.get("security_review") not in ("done", "n/a"):
             f.warn(where, "report.md: risk is medium, consider a security review")
     if stage == "merge":
-        auto_merge = str(cfg["autonomy"].get("merge", "auto")) == "auto" and autopilot_on(cfg) and not c.quick
+        auto_merge = auto_merge_for(cfg, c) and autopilot_on(cfg)
         if cfg["gates"].get("require_acceptance", True) and not auto_merge and r.get("accepted") != "yes":
             f.err(where, f"report.md: not accepted (the user runs: python3 .claude/scripts/spectra.py accept {int(c.id)})")
         if not c.quick:
@@ -1347,12 +1360,75 @@ def readiness(root: Path, cfg: dict, c: Change, stage: str = "merge") -> Finding
     return f
 
 
+def needs_human_review(cfg: dict, c: Change) -> bool:
+    """[autonomy].human_review: none (default) | high (high-risk PRs) | all - a code owner reviews before the merge."""
+    mode = str(cfg["autonomy"].get("human_review", "none")).lower()
+    return mode == "all" or (mode == "high" and c.risk == "high")
+
+
+def auto_merge_for(cfg: dict, c: Change) -> bool:
+    return str(cfg["autonomy"].get("merge", "auto")) == "auto" and not c.quick and not needs_human_review(cfg, c)
+
+
+def red_paths(c: Change) -> list[str]:
+    return [x.strip() for x in str(c.report().get("red_tests", "")).split(",") if x.strip()]
+
+
+def red_hash(root: Path, paths: list[str]) -> str:
+    h = hashlib.sha256()
+    for rel in sorted(paths):
+        f = root / rel
+        h.update(rel.encode("utf-8"))
+        h.update(f.read_bytes() if f.is_file() else b"-")
+    return h.hexdigest()[:16]
+
+
+def locked_tests(root: Path) -> dict[str, Change]:
+    """Failing tests recorded by `red`, locked from the AI until the bug's pull request is open."""
+    out = {}
+    for c in changes(root):
+        if not c.bug:
+            continue
+        r = c.report()
+        if r.get("red") != "confirmed" or r.get("red_lock") == "off" or str(r.get("pr", "")).strip() \
+                or r.get("status") == "shipped":
+            continue
+        for rel in red_paths(c):
+            out[rel] = c
+    return out
+
+
+def locked_reason(root: Path, rel: str) -> str:
+    c = locked_tests(root).get(rel)
+    if not c:
+        return ""
+    return (f"{rel} is the failing test that shows the bug in {c.path.name}: it stays locked until the pull request is "
+            f"open. Make it pass by fixing the code, not the test. If the test itself is wrong, a person runs: "
+            f"spectra unlock {int(c.id)}")
+
+
+def base_ref(root: Path) -> str:
+    """The branch a change is compared with: the PR base in CI, otherwise origin's default branch or main."""
+    if os.environ.get("GITHUB_BASE_REF"):
+        return f"origin/{os.environ['GITHUB_BASE_REF']}"
+    for ref in ("origin/HEAD", "origin/main", "origin/master", "main", "master"):
+        if git(root, "rev-parse", "--verify", "-q", ref):
+            return ref
+    return ""
+
+
 def scope_drift(root: Path, c: Change) -> list[str]:
-    """CI only: files changed in the PR that tasks.md never names (warning, not a blocker)."""
-    base = os.environ.get("GITHUB_BASE_REF", "")
+    """Files the change touched that tasks.md never names and report.md > Decisions and assumptions does not explain
+    (shown as a warning by check, and asked for before delivery)."""
+    base = base_ref(root)
     if not base:
         return []
-    changed = git(root, "diff", "--name-only", f"origin/{base}...HEAD").splitlines()
+    changed = set(git(root, "diff", "--name-only", f"{base}...HEAD").splitlines())
+    if not os.environ.get("GITHUB_ACTIONS"):
+        changed |= set(git(root, "diff", "--name-only", "HEAD").splitlines())
+        changed |= set(git(root, "ls-files", "--others", "--exclude-standard").splitlines())
+    changed = sorted(x for x in changed if x)
+    explained = COMMENT.sub("", section(sections(read_doc(c.doc("report"))[1]), "decisions and assumptions") or "")
     plan = read_doc(c.doc("tasks"))[1]
     chunks = set(re.findall(r"`([^`\n]+)`", plan)) | set(re.findall(r"(?m)Files[^:\n]*:\s*(.+)$", plan))
     names = {n.strip().strip("`").rstrip(",") for chunk in chunks for n in re.split(r"[,\s]+", chunk) if n.strip()}
@@ -1360,7 +1436,8 @@ def scope_drift(root: Path, c: Change) -> list[str]:
     for path in changed:
         if path.startswith((".claude/scripts/", ".claude/templates/", ".claude/references/", "docs/")) or path.endswith(".md"):
             continue
-        if not any(path == n or path.startswith(n.rstrip("/") + "/") or fnmatch.fnmatch(path, n) for n in names if n):
+        if not any(path == n or path.startswith(n.rstrip("/") + "/") or fnmatch.fnmatch(path, n) for n in names if n) \
+                and path not in explained:
             out.append(path)
     return out
 
@@ -1551,6 +1628,7 @@ def cmd_init(a) -> int:
                 if block:
                     dst.write_text(wf[:block.start()] + setup + "\n" + wf[block.end():], encoding="utf-8")
         put(tpl / "github" / "pull_request_template.md", root / ".github" / "pull_request_template.md")
+        put(tpl / "github" / "REVIEW.md", root / "REVIEW.md")
         if not any((root / p).exists() for p in ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")):
             put(tpl / "github" / "CODEOWNERS", root / ".github" / "CODEOWNERS")
 
@@ -1644,6 +1722,8 @@ def cmd_new(a) -> int:
         return 0
     ids = [int(c.id) for c in changes(root)]
     cid = f"{(max(ids) + 1) if ids else 1:04d}"
+    if getattr(a, "bug", False):
+        a.quick = True                                   # the bug lane is a quick change with a locked failing test
     risk = a.risk or ("low" if a.quick else "medium")
     if a.quick and risk != "low":
         sys.exit("The quick lane is only for risk: low changes. Use /spectra-specify.")
@@ -1674,9 +1754,14 @@ def cmd_new(a) -> int:
                     "     it builds against (openapi/v1.json at a commit or tag). -->\n\n")
             text = f"---\n{head}\n---\n\n{note}{body}"
         (path / f"{name}.md").write_text(text, encoding="utf-8")
+    if getattr(a, "bug", False):
+        write_meta(path / "tasks.md", {"bug": "true"})
     set_active(root, cid)
     rel = path.relative_to(root).as_posix()
     print(f"Created {rel}/{made[0]}.md (change {cid}, now active)")
+    if getattr(a, "bug", False):
+        print(f"Bug lane: fill {rel}/tasks.md (/spectra-plan --bug). After a person approves it, write the failing "
+              f"test first and record it: {PY_CMD} red {int(cid)} --test <file>")
     if not a.quick:
         print(f"Next: write {rel}/spec.md with /spectra-specify {cid}, then a person approves it: spectra approve {int(cid)} "
               "(step by step), --run (the AI goes on to stop 1) or --run --no-stops (straight to the pull request)")
@@ -2170,6 +2255,57 @@ def cmd_accept(a) -> int:
     return 0
 
 
+def cmd_red(a) -> int:
+    """Bug lane: run verify, expect it to FAIL because of the bug, record the failing test(s) and lock them."""
+    root, cfg = need_root()
+    c = resolve(root, a.id)
+    if not c or not c.bug:
+        sys.exit("spectra red is for the bug lane: start the change with spectra new <slug> --bug")
+    ok, why = c.code_allowed()
+    if not ok:
+        sys.exit(f"Not yet: {why}. A person approves tasks.md first.")
+    tests = []
+    for raw in a.test:
+        rel = rel_path(root, raw, os.getcwd())
+        if not rel or not (root / rel).is_file():
+            sys.exit(f"{raw}: test file not found in this repository")
+        tests.append(rel)
+    verify = str(cfg["commands"].get("verify", "")).strip()
+    if not verify:
+        sys.exit("[commands].verify is empty in .claude/spectra.toml: the engine needs it to run the test.")
+    add_doc(root, c, "report")
+    (state_dir(root) / "runs").mkdir(parents=True, exist_ok=True)
+    log = state_dir(root) / "runs" / f"{c.id}-red-{dt.datetime.now().strftime('%Y%m%d-%H%M%S-%f')}.log"
+    code = run_streaming(verify, root, log)
+    if code == 0:
+        print("\nverify passes: the test does not show the bug yet. Write a test that fails because of the bug, "
+              "then run this again.")
+        log_progress(root, c, f"red refused: verify passed with {', '.join(tests)}.")
+        return 1
+    write_meta(c.doc("report"), {"red": "confirmed", "red_tests": ", ".join(tests), "red_hash": red_hash(root, tests),
+                                 "red_run": f"{now_iso()} exit={code} {log.stem}"})
+    log_progress(root, c, f"Failing test recorded and locked: {', '.join(tests)} (verify exit {code}).")
+    print(f"\nRecorded: verify fails (exit {code}). Locked until the pull request is open: {', '.join(tests)}. "
+          "Now fix the code until verify passes.")
+    return 0
+
+
+def cmd_unlock(a) -> int:
+    """People only: the bug's failing test is itself wrong; let it be edited again."""
+    root, _cfg = need_root()
+    c = resolve(root, a.id)
+    if not c or not c.bug or c.report().get("red") != "confirmed":
+        sys.exit("No locked test for this change.")
+    who = who_am_i(root, None)
+    if sys.stdin.isatty() and not a.yes and \
+            input(f"Unlock {', '.join(red_paths(c))} of {c.path.name} as {who}? [y/N] ").strip().lower() != "y":
+        return 1
+    write_meta(c.doc("report"), {"red_lock": "off"})
+    log_progress(root, c, f"Test unlocked by {who}: {', '.join(red_paths(c))}.")
+    print(f"Unlocked {', '.join(red_paths(c))} ({who}). The failing-test check is off for {c.path.name}.")
+    return 0
+
+
 def cmd_check(a) -> int:
     root, cfg = need_root()
     ident = a.id
@@ -2184,8 +2320,9 @@ def cmd_check(a) -> int:
         print("No Spectra change linked (branch feat/NNNN-slug or 'Spectra-Change: N' in the PR body).")
         return 1
     f = readiness(root, cfg, c, stage=a.stage)
-    for p in (scope_drift(root, c) if a.ci else [])[:20]:
-        f.warn(c.path.name, f"changed but not named in tasks.md: {p}")
+    for p in scope_drift(root, c)[:20]:
+        f.warn(c.path.name, f"changed but not named in tasks.md (explain it in report.md > Decisions and "
+                            f"assumptions): {p}")
     if cfg.get("_error"):
         f.err(".claude/spectra.toml", f"cannot be read: {cfg['_error']}")
     if a.json:
@@ -2392,6 +2529,11 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
     tl = c.task_list()
     if not tl:
         return {"action": "blocked", "detail": "tasks.md is approved but has no tasks."}
+    if c.bug and c.report().get("red") != "confirmed":
+        return {"action": "red", "detail": "Bug lane: first write a test that reproduces the bug (it must fail now, "
+                "because of the bug), then record it; the engine runs verify, expects a failure, and locks the test "
+                "file until the pull request is open. Then fix the code until it passes.",
+                "commands": [f"{PY_CMD} red {n} --test <test file>"]}
     if c.open_tasks():
         wave = build_wave(c)
         if not wave:
@@ -2458,9 +2600,13 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
              if not svg.is_file() or draw_tag(spec) not in svg.read_text(encoding="utf-8")]
     if stale:
         missing.append(f"drawings out of date ({', '.join(stale)}): run {PY_CMD} draw (system-architect)")
+    drift = scope_drift(root, c)
+    if drift:
+        missing.append("files changed outside tasks.md: " + ", ".join(drift[:10]) + " - name each one and why under "
+                       "report.md > Decisions and assumptions (the owning lead)")
     if missing:
         return {"action": "deliver-prep", "detail": "Prepare delivery.", "missing": missing}
-    auto_merge = str(cfg["autonomy"].get("merge", "auto")) == "auto" and not c.quick   # quick lane: people accept
+    auto_merge = auto_merge_for(cfg, c)   # quick lane and human_review: people accept
     if not str(r.get("pr", "")).strip() and r.get("accepted") != "yes":
         return {"action": "open-pr", "detail": ("Commit on the feature branch, push it, open a pull request "
                 if auto_merge else "Commit on the feature branch, push it, open a DRAFT pull request ") +
@@ -2474,7 +2620,8 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
         return {"action": "done", "detail": f"Auto-merge is on for {r.get('pr')}: GitHub merges it when every "
                 "required check passes. Production deploy stays with people (runbook in report.md > Release)."}
     if r.get("accepted") != "yes":
-        return {"action": "wait-human", "detail": f"Ready for you: review the draft PR and report.md, then "
+        who = "a code owner ([autonomy].human_review)" if needs_human_review(cfg, c) else "you"
+        return {"action": "wait-human", "detail": f"Ready for {who}: review the draft PR and report.md, then "
                 f"{PY_CMD} accept {n}  (or --reject \"reason\")."}
     if rest:
         return _queue_step(root, c, r, rest, auto=False)
@@ -2697,6 +2844,9 @@ def cmd_ship(a) -> int:
         sys.exit("Auto-merge is off ([autonomy].merge = \"human\"): a person accepts and merges the PR.")
     if c.quick or not c.spec_by_human():
         sys.exit("Auto-merge needs a spec.md approved by a person.")
+    if needs_human_review(cfg, c):
+        sys.exit(f"[autonomy].human_review = \"{cfg['autonomy'].get('human_review')}\" and risk is {c.risk}: a code "
+                 f"owner reviews this pull request, then a person runs spectra accept {int(c.id)} and merges it.")
     f = readiness(root, cfg, c, stage="merge")
     if f.errors:
         print_findings(f)
@@ -3033,6 +3183,9 @@ def file_decision(root: Path, cfg: dict, tool: str, ti: dict, role: str, cwd: st
         return "deny", f"{rel} is a secret file."
     if tool not in WRITE_TOOLS:
         return None
+    locked = locked_reason(root, rel)
+    if locked:
+        return "deny", locked
     if role in cfg["roles"]["read_only"]:
         return "deny", f"{role} is a reviewer: it reports findings and does not change files."
     new = ti.get("content") or ti.get("new_string") or ti.get("new_source") or \
@@ -3419,6 +3572,10 @@ def bash_decision(root: Path, cfg: dict, cmd: str, role: str, cwd: str) -> tuple
             cls = classify(cfg, rel)
             if cls == "secret":
                 return "deny", f"This command writes a secret file ({rel})."
+            locked = locked_reason(root, rel)
+            if locked:
+                decisions.append(("deny", locked))
+                continue
             if role in cfg["roles"]["read_only"]:
                 decisions.append(("deny", f"{role} is a reviewer: it reports findings and does not change files ({rel})."))
             elif cls == "approvable":
@@ -3546,6 +3703,7 @@ def main() -> int:
     p.add_argument("--stack", help="dotnet | react | none (default: detected from *.sln/*.csproj or a Vite package.json)")
     p.set_defaults(fn=cmd_init)
     p = sub.add_parser("new"); p.add_argument("slug"); p.add_argument("--title"); p.add_argument("--quick", action="store_true")
+    p.add_argument("--bug", action="store_true", help="bug lane: a quick change that starts with a locked failing test")
     p.add_argument("--risk", choices=["low", "medium", "high"])
     p.add_argument("--from", dest="from_spec", metavar="PATH", help="copy the spec of the same feature from another repository")
     p.set_defaults(fn=cmd_new)
@@ -3580,6 +3738,10 @@ def main() -> int:
     p.add_argument("--stage", choices=["review", "merge"], default="merge"); p.add_argument("--ci", action="store_true")
     p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_check)
     p = sub.add_parser("gate"); p.add_argument("id"); p.set_defaults(fn=cmd_gate)
+    p = sub.add_parser("red", help="bug lane: run verify, expect a failure, record and lock the failing test")
+    p.add_argument("id", nargs="?"); p.add_argument("--test", action="append", required=True); p.set_defaults(fn=cmd_red)
+    p = sub.add_parser("unlock", help="HUMAN ONLY: the bug's failing test is wrong; let it be edited again")
+    p.add_argument("id", nargs="?"); p.add_argument("--yes", action="store_true"); p.set_defaults(fn=cmd_unlock)
     p = sub.add_parser("next"); p.add_argument("id", nargs="?"); p.add_argument("--json", action="store_true")
     p.set_defaults(fn=cmd_next)
     p = sub.add_parser("autopilot"); p.add_argument("action", choices=["start", "status", "block", "stop"])

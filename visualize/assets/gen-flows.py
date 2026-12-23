@@ -1,4 +1,4 @@
-"""Draws the three README flow diagrams: python3 assets/gen-flows.py (writes flow-step.svg, flow-auto.svg, flow-mvp.svg next to it)."""
+"""Draws the README flow diagrams: python3 visualize/assets/gen-flows.py (writes flow-step.svg, flow-auto.svg, flow-mvp.svg, flow-bug.svg next to it)."""
 import os
 OUT=os.path.dirname(os.path.abspath(__file__))
 P={"you":("#E1F5EE","#0F6E56","#085041"),"ai":("#EEEDFE","#534AB7","#3C3489"),"stop":("#FAECE7","#993C1D","#712B13"),
@@ -122,4 +122,28 @@ d.arrow(f"M{CX+CW+30} {sy+NH/2} L{SX+18} {sy+NH/2}",dash=True)
 d.text(SX+20,pos[3][0]+20,"Progress:",12,"600","#444441","start"); d.text(SX+20,pos[3][0]+36,"spectra queue status",12,"600","#444441","start"); d.text(SX+20,pos[3][0]+54,"MVP queue: 1/3 merged,",12,"400","#5F5E5A","start"); d.text(SX+20,pos[3][0]+70,"now 0002-products",12,"400","#5F5E5A","start")
 h=pos[-1][1]+70
 d.save("flow-mvp","Spectra: an MVP","Describe the whole app once with /spectra-specify --mvp; approve every feature with one command; /spectra-run builds them one after another in the background, each to its own pull request, starting the next one after the merge.",h)
+# 4. bug lane
+d=D(); d.text(30,36,"Bug fix: the bug lane",20,"700","#2C2C2A","start")
+d.text(30,58,"For a feature that exists and works wrong. The fix starts with a test that fails because of the bug; the AI may not change that test.",13,"400","#5F5E5A","start")
+items=[("you","Found a bug: /spectra-plan --bug","describe what is wrong and how to reproduce it",1),
+       ("stop","You approve the plan","spectra approve plan",None),
+       ("ai","Failing test first","it shows the bug; spectra red: verify fails",2,24),
+       ("eng","The test is locked","the hook blocks every edit to it",None),
+       ("ai","Fix the code","until verify passes",3),
+       ("eng","The PR opens: the lock ends","people review, accept and merge",None,24),
+       ("you","Deploy","runbook in report.md",None)]
+pos=column(d,90,items)
+d.zone(CX-30,pos[2][0]-34,CW+60,pos[4][1]-pos[2][0]+48,"/spectra-build|test first,|then the fix")
+ly=pos[3][0]; d.box(SX+20,ly,SW-20,NH,"stop","Test itself wrong?","you: spectra unlock")
+d.arrow(f"M{CX+CW+30} {ly+NH/2} L{SX+18} {ly+NH/2}",dash=True)
+fy=pos[4][0]; d.box(SX+20,fy,SW-20,NH,"eng","AI edits the test?","blocked by the hook")
+d.arrow(f"M{CX+CW+30} {fy+NH/2} L{SX+18} {fy+NH/2}",dash=True)
+ux=SX+20; uy=pos[0][0]+4
+for k,(line,bold) in enumerate([("Use it when",True),("a feature that exists",False),("works wrong, low risk",False),
+                                ("",False),("Not for",True),("new features; sign-in,",False),("payments, data,",False),
+                                ("migrations: use",False),("/spectra-specify",False)]):
+    if line:
+        d.text(ux,uy+k*16,line,12,"600" if bold else "400","#444441" if bold else "#5F5E5A","start")
+h=pos[-1][1]+70
+d.save("flow-bug","Spectra: a bug fix","A bug fix in the bug lane: you describe the bug with /spectra-plan --bug and approve the plan; the AI first writes a test that fails because of the bug and records it with spectra red, the hook locks that test, the AI fixes the code until verify passes, and the lock ends when the pull request opens. Only a person can unlock a wrong test.",h)
 print("ok")

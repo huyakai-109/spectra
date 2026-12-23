@@ -40,6 +40,7 @@ Run `python3 .claude/scripts/spectra.py next <id> --json`, do the action, repeat
 | `plan-fix` | Give the listed errors or open findings to the owning agent; mark findings `fixed` when done. |
 | `gate` | Only for a feature without the plan stop. Run `python3 .claude/scripts/spectra.py gate <id>`. It refuses unless every policy condition holds. |
 | `build` | Spawn one owner per batch **in the same message** (they run in parallel): the batch's tasks, their acceptance criteria, the contract from design.md, the verify command. Each owner builds test-first and ticks its tasks (`- [x]`). Run the tests yourself after the wave. |
+| `red` | Bug lane, before any fix: the owning lead writes one test that reproduces the bug and commits it, then run the command with that file (`red <id> --test <file>`). It must report that verify fails; if verify passes, the test does not show the bug: rewrite it. From then on the test is locked: fix the code, never the test. |
 | `verify` | Run its command (`verify --record`). Never type `verify:` yourself. |
 | `qa` | `qa-engineer`: Verification rows per AC, exploratory testing, `qa: pass|fail`. UI changes: `ux-designer` reviews the built UI when a browser tool exists. |
 | `review` | In one message: `code-reviewer`; `system-architect` if architecture, contracts or data changed; `security-reviewer` for high risk, auth, personal data, secrets, infra or new dependencies. Confirm each Important finding, write the Review table (`.claude/references/review-checklist.md`), set `review: done` and `open_issues`. |

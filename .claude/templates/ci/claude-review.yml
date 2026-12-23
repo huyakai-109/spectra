@@ -31,7 +31,8 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
-            Review this pull request as an independent senior reviewer.
+            Review this pull request as an independent senior reviewer. If REVIEW.md exists at the repository root,
+            follow its passes, severity rules, nit limit and skip list; they take precedence over step 2 below.
             1. Find the linked change: "Spectra-Change: N" in the PR body (gh pr view) or NNNN in the branch name,
                then read docs/features/NNNN-*/spec.md, requirements.md, design.md, tasks.md and report.md, and docs/architecture/overview.md.
             2. Check, in order: every acceptance criterion is implemented and has a test that would fail if the code

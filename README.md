@@ -3,7 +3,7 @@
 **Anthropic's AI-native SDLC playbook, built into Claude Code: you write and approve the spec, a team of 9 AI agents
 turns it into a tested, reviewed pull request, and stops at the gates where people decide.**
 
-![version](https://img.shields.io/badge/version-1.0.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.1.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skills%20%2B%20agents%20%2B%20hooks-8A2BE2)
 
 The name is **Spec** + **tra**ce: everything the AI produces (requirements, design, tasks, code, tests) traces back to
@@ -55,20 +55,23 @@ the part of the intent, `requirements.md` + `design.md` the part of the playbook
 - **Three ways to run** the same gates: step by step, automatic between approvals, or straight through, plus an
   **MVP mode** that approves a whole first release once and builds it feature by feature, one pull request each.
 - **Large features:** clickable mockups approved with the spec, slices with a stop after the first, and restart.
+- **A bug lane** (`/spectra-plan --bug`): the fix starts with a test that fails because of the bug, and the hook
+  locks that test so the AI fixes the code instead of the test.
 - **Living architecture:** the system and its database described and drawn in one style, kept current after each
   feature (`spectra draw`).
 - **Team standards** for a layered .NET API and a React frontend, loaded only when the AI edits a matching file.
 
 ## Roadmap: the rest of the playbook
 
-Measured against the playbook's plays, in the order Spectra will close the gaps:
+**Added in 1.1:** a bug lane whose failing test is locked from the AI (*give Claude a feedback loop*); a warning for
+files changed outside `tasks.md` (*plan mode as default*); a `REVIEW.md` for the review workflow and
+`[autonomy].human_review` so code owners review the pull requests you choose (*AI in the PR review loop*).
+
+Measured against the playbook's plays, in the order Spectra will close the rest:
 
 | Next | Play |
 |---|---|
-| people (code owners) approve high-risk pull requests; auto-merge only for low and medium risk | AI in the PR review loop |
-| a hook that locks test files while a bug is being fixed | Give Claude a feedback loop |
-| a `REVIEW.md` for the review workflow, and `@claude` comments fixed by the agent | AI in the PR review loop |
-| check that the files a change touched are the ones its `tasks.md` names | Plan mode as default |
+| `@claude` comments on a pull request fixed by the agent | AI in the PR review loop |
 | fix failing CI checks after the pull request opens, until it is green | AI in the PR review loop |
 | parallel leads in separate git worktrees; a verifier agent that runs the app | Parallel sessions and subagents |
 | `spectra metrics`: first-pass merge rate, approval-to-merge time, fix rounds, wait time at each gate | every stage |
@@ -131,6 +134,14 @@ pull request each; the next feature starts after the merge.
 
 ![MVP: describe the app, approve once, then a background queue builds each feature to its own merged pull request](visualize/assets/flow-mvp.svg)
 
+**Bug fix:** when a feature that exists works wrong, use the bug lane, `/spectra-plan --bug <what is wrong>`. You
+choose it; nothing detects bugs on its own. The AI first writes a test that fails because of the bug, the hook locks
+that test, and the fix has to go into the code. Only for low-risk bugs: a bug in sign-in, permissions, payments,
+data or a migration, or a change of what the feature should do, goes through `/spectra-specify` like a feature.
+Details: [guide/usage.md](guide/usage.md#bug-fix-the-bug-lane).
+
+![Bug fix: describe the bug, approve the plan, a failing test first that the hook locks, then the fix, then the pull request](visualize/assets/flow-bug.svg)
+
 ## Your system, drawn
 
 Once Spectra is in your repository, the agents describe **your** system in `docs/architecture/overview.md`: context,
@@ -179,7 +190,7 @@ VI / EN switch at the top, or `?lang=en`).
 ## Developing Spectra
 
 ```bash
-python -m unittest discover -s tests      # 82 tests
+python -m unittest discover -s tests      # 91 tests
 ```
 
 Released under the [MIT License](LICENSE).

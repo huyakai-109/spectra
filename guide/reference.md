@@ -128,6 +128,7 @@ warns you to check the rating.
 | `workflows/security.yml` | jobs `secrets`, `sast`, `dependency-review` on PRs; `sbom` on push |
 | `workflows/claude-review.yml` | Claude comments a review on the PR, never approves. Needs the `ANTHROPIC_API_KEY` secret; delete the file if not wanted |
 | `pull_request_template.md`, `CODEOWNERS` | PR template; a person must approve changes to `docs/` |
+| `REVIEW.md` (repository root) | what the Claude review checks, Important versus Nit, at most 5 nits, what to skip; edit it to tune the review |
 
 Safe auto-merge (required):
 1. GitHub → Settings → enable **Allow auto-merge**.
@@ -151,6 +152,7 @@ person's approval, the PR waits for that person. To have people merge, set `merg
 | where a run waits for people after the spec | `[autonomy].stops`: `["design", "plan"]` (default), `["plan"]`, `[]`; `approve --no-stops` skips both for one feature |
 | no background runs, always both stops | `[autonomy].mode = "supervised"` |
 | features run without the plan stop: high risk still waits for you | `[autonomy].max_auto_risk = "medium"` |
+| which pull requests wait for a code owner although `merge = "auto"` | `[autonomy].human_review`: `"none"` (default), `"high"` (high risk), `"all"` |
 | stack, language, verify command | `[project].stack`, `[language]`, `[commands]` |
 | how strictly code edits are blocked without an approved plan; how strictly documents are checked | `[gates]`: `code`, `bash_writes` (`enforce`/`ask`/`off`), `lint` (`error`/`warn`/`off`) |
 | words that force a risk re-check | `[security].high_risk_keywords` |
@@ -165,7 +167,7 @@ person's approval, the PR waits for that person. To have people merge, set `merg
 | `/spectra-discover` | first setup, architecture description, moving an old `docs/` (`migrate-docs`) |
 | `/spectra-specify` | phase 1: write spec.md with the agents (questions, mockups); `--mvp` for a whole first release |
 | `/spectra-design` | phase 2: requirements.md + design.md, then stop 1 |
-| `/spectra-plan` | phase 3: tasks.md, then stop 2; `/spectra-plan --quick <change>` for a small change |
+| `/spectra-plan` | phase 3: tasks.md, then stop 2; `/spectra-plan --quick <change>` for a small change; `/spectra-plan --bug <the bug>` for a bug fix that starts with a locked failing test |
 | `/spectra-build` | phase 4: code, verify, QA, review, delivery, pull request |
 | `/spectra-run` | phases 2-4 on their own up to the next stop (`spectra approve ... --run` starts it); resume a run; the MVP queue |
 | `/spectra-status` | progress, what the AI is waiting for, whether the guardrails run |
@@ -206,6 +208,14 @@ spectra approve plan [--run]                       # people only: stop 2 passed 
 spectra approve slice --run                        # people only: slice 1 is right, build the remaining slices
 spectra approve product-approval design            # the same for another feature, by name (or number: 3)
 spectra restart --reason "wrong data model"        # people only: drop the attempt, spec back to draft
+```
+
+**A bug fix**
+```bash
+spectra new discount-total --bug --title "Discount applied twice"   # /spectra-plan --bug does this for you
+spectra approve plan                                                # people only: the plan for the fix
+spectra red --test tests/test_total.py                              # used by the AI: verify must fail; the test is locked
+spectra unlock                                                      # people only: the test itself is wrong
 ```
 
 **An MVP (several features at once)**

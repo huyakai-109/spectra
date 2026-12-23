@@ -56,6 +56,7 @@ slice_stops = "first"    # spec.md with Slices: first = you look after slice 1 o
 slice_hint_examples = 8  # spec.md without Slices: lint warns above this many acceptance examples (0 = off)
 slice_hint_mockups = 3   # ... or from this many mockup files (0 = off)
 merge = "auto"           # auto = PR + auto-merge: GitHub merges when required checks pass | human = draft PR, people merge
+human_review = "none"    # none | high | all: with merge = "auto", these PRs still wait for a code owner (high = high risk)
 max_fix_rounds = 3       # failed verify / QA / review rounds before the AI stops and asks you
 stall_limit = 3          # turns in a row without progress before the AI stops and asks you
 run_command = "claude -p \"/spectra-run {id}\" --permission-mode auto"   # started by: approve <id> --run

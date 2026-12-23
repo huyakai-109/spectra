@@ -320,7 +320,8 @@ class TestInit(Base):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual((self.root / "docs/product/vision.md").read_text(), "mine")
         for rel in (".github/workflows/spectra-check.yml", ".github/workflows/security.yml",
-                    ".github/workflows/claude-review.yml", ".github/pull_request_template.md", ".github/CODEOWNERS"):
+                    ".github/workflows/claude-review.yml", ".github/pull_request_template.md", ".github/CODEOWNERS",
+                    "REVIEW.md"):
             self.assertTrue((self.root / rel).exists(), rel)
 
     def test_stack_dotnet_detected(self):
@@ -618,6 +619,182 @@ class TestDraw(Base):
         self.assertEqual(errs, [])
         for colour in (r.EDGE["client"], r.EDGE["data"], r.EDGE["external"]):
             self.assertIn(f'stroke="{colour}"', svg)
+
+
+BUG_TASKS = textwrap.dedent("""\
+    ---
+    doc: tasks
+    id: "0001"
+    title: Discount total
+    lane: quick
+    bug: true
+    risk: low
+    status: draft
+    created: 2026-12-23
+    ---
+    # Tasks: Discount total
+    ## Context
+    The total subtracts the discount twice. Reproduce: an order of 100 with a code of 10 shows 80.
+    - AC-1: Given an order of 100 with a code of 10, when the total is computed, then it is 90.
+    ## Tasks
+    - [ ] T1: Subtract the discount once
+      - Area: backend
+      - Files: `src/app.py`
+      - Test first: `tests/test_total.py::test_discount_once`
+      - Done when: the test passes
+    ## Test plan
+    | Acceptance criterion | Test (file :: name) | Level | Technique / notes |
+    |---|---|---|---|
+    | AC-1 | tests/test_total.py::test_discount_once | unit | reproduces the bug |
+    ## Verify
+    ```bash
+    python -m pytest -q
+    ```
+    ## Risks and rollback
+    Revert the pull request.
+    """)
+
+
+class TestBugLane(Base):
+    """new --bug: a failing test first (spectra red), locked from the AI until the pull request is open."""
+
+    def set_verify(self, cmd):
+        cfg = self.root / ".claude/spectra.toml"
+        text, n = spectra.set_config_line(cfg.read_text(encoding="utf-8"), "commands", "verify", json.dumps(cmd))
+        self.assertEqual(n, 1)
+        cfg.write_text(text, encoding="utf-8")
+
+    def start(self):
+        r = sh(["new", "total", "--bug", "--title", "Discount total"], self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.cdir = self.root / "docs/features/0001-total"
+        meta = spectra.read_doc(self.cdir / "tasks.md")[0]
+        self.assertEqual((meta["lane"], str(meta["bug"]).lower()), ("quick", "true"))
+        (self.cdir / "tasks.md").write_text(BUG_TASKS, encoding="utf-8")
+        r = self.approve("1", "plan")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        (self.root / "tests").mkdir(exist_ok=True)
+        (self.root / "tests/test_total.py").write_text("def test_discount_once():\n    assert total(100, 10) == 90\n")
+        self.c = spectra.get_change(self.root, "1")
+        self.assertTrue(self.c.bug)
+
+    def next_action(self):
+        r = sh(["next", "1", "--json"], self.root)
+        return json.loads(r.stdout)["action"]
+
+    def test_failing_test_first_then_locked(self):
+        self.start()
+        self.assertEqual(self.next_action(), "red")
+        r = sh(["red", "1", "--test", "tests/test_total.py"], self.root)       # verify passes: no bug shown
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("does not show the bug", r.stdout)
+        self.set_verify(VERIFY_FAIL)
+        r = sh(["red", "1", "--test", "tests/test_total.py"], self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        rep = spectra.read_doc(self.cdir / "report.md")[0]
+        self.assertEqual((rep["red"], rep["red_tests"]), ("confirmed", "tests/test_total.py"))
+        self.assertEqual(self.next_action(), "build")
+        test = str(self.root / "tests/test_total.py")
+        decision, why = self.hook("Edit", {"file_path": test, "old_string": "90", "new_string": "80"}, "backend-lead")
+        self.assertEqual(decision, "deny")
+        self.assertIn("locked", why)
+        self.assertEqual(self.bash("echo 'x' >> tests/test_total.py", "backend-lead"), "deny")
+        self.assertEqual(self.write("src/app.py", agent_type="backend-lead"), "allow")       # the fix goes in the code
+        self.assertNotEqual(self.bash("./spectra unlock 1"), "allow")                          # people only
+        rp = str(self.cdir / "report.md")
+        self.assertEqual(self.hook("Edit", {"file_path": rp, "old_string": "red_lock", "new_string": "red_lock: off"})[0],
+                         "deny")
+
+    def test_changed_test_blocks_delivery_until_a_person_unlocks(self):
+        self.start()
+        self.set_verify(VERIFY_FAIL)
+        self.assertEqual(sh(["red", "1", "--test", "tests/test_total.py"], self.root).returncode, 0)
+        (self.root / "tests/test_total.py").write_text("def test_discount_once():\n    assert True\n")  # bypass
+        cfg = spectra.load_config(self.root)
+        errors = spectra.readiness(self.root, cfg, spectra.get_change(self.root, "1"), "review").errors
+        self.assertTrue(any("failing test changed" in e for e in errors), errors)
+        r = sh(["unlock", "--yes"], self.root)                                  # the active feature, no number
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        errors = spectra.readiness(self.root, cfg, spectra.get_change(self.root, "1"), "review").errors
+        self.assertFalse(any("failing test" in e for e in errors), errors)
+        test = str(self.root / "tests/test_total.py")
+        self.assertEqual(self.hook("Edit", {"file_path": test, "old_string": "True", "new_string": "1"},
+                                   "backend-lead")[0], "allow")
+
+    def test_lock_ends_when_the_pull_request_is_open(self):
+        self.start()
+        self.set_verify(VERIFY_FAIL)
+        self.assertEqual(sh(["red", "1", "--test", "tests/test_total.py"], self.root).returncode, 0)
+        self.assertIn("tests/test_total.py", spectra.locked_tests(self.root))
+        spectra.write_meta(self.cdir / "report.md", {"pr": "https://github.com/o/r/pull/7"})
+        self.assertEqual(spectra.locked_tests(self.root), {})
+
+    def test_red_needs_the_bug_lane_and_an_approved_plan(self):
+        r = sh(["new", "total", "--bug"], self.root)
+        self.assertEqual(r.returncode, 0, r.stdout)
+        (self.root / "tests").mkdir(exist_ok=True)
+        (self.root / "tests/test_total.py").write_text("x = 1\n")
+        r = sh(["red", "1", "--test", "tests/test_total.py"], self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("approves tasks.md", r.stdout + r.stderr)
+        self.assertNotEqual(sh(["new", "big", "--bug", "--risk", "high"], self.root).returncode, 0)
+
+
+class TestPlanDrift(Base):
+    """check and delivery name files changed outside tasks.md unless report.md explains them."""
+
+    def test_drift_against_the_base_branch(self):
+        self.approved_change()
+        run = lambda *a: subprocess.run(["git", *a], cwd=self.root, check=True, capture_output=True)
+        run("add", "-A")
+        run("commit", "-q", "-m", "base")
+        run("branch", "main")
+        (self.root / "src/auth.py").write_text("x = 1\n")                     # named in tasks.md
+        (self.root / "src/extra.py").write_text("y = 2\n")                    # not named
+        c = spectra.get_change(self.root, "1")
+        self.assertEqual(spectra.scope_drift(self.root, c), ["src/extra.py"])
+        r = sh(["check", "1"], self.root)
+        self.assertIn("src/extra.py", r.stdout)
+        spectra.add_doc(self.root, c, "report")
+        rep = self.cdir / "report.md"
+        rep.write_text(rep.read_text(encoding="utf-8").replace(
+            "## Decisions and assumptions\n", "## Decisions and assumptions\n- src/extra.py: shared helper the login "
+            "needed.\n", 1), encoding="utf-8")
+        self.assertEqual(spectra.scope_drift(self.root, c), [])
+
+    def test_no_base_branch_no_warning(self):
+        self.approved_change()
+        (self.root / "src/extra.py").write_text("y = 2\n")
+        self.assertEqual(spectra.scope_drift(self.root, spectra.get_change(self.root, "1")), [])
+
+
+class TestHumanReview(Base):
+    """[autonomy].human_review keeps auto-merge by default; when it covers a feature, a code owner reviews."""
+
+    def test_default_keeps_auto_merge(self):
+        self.approved_change()
+        c, cfg = spectra.get_change(self.root, "1"), spectra.load_config(self.root)
+        self.assertEqual(cfg["autonomy"]["human_review"], "none")
+        self.assertTrue(spectra.auto_merge_for(cfg, c))
+        self.assertFalse(any("not accepted" in e for e in spectra.readiness(self.root, cfg, c, "merge").errors))
+
+    def test_levels(self):
+        self.approved_change()
+        c, cfg = spectra.get_change(self.root, "1"), spectra.load_config(self.root)      # risk: medium
+        cfg["autonomy"]["human_review"] = "high"
+        self.assertFalse(spectra.needs_human_review(cfg, c))
+        cfg["autonomy"]["human_review"] = "all"
+        self.assertTrue(spectra.needs_human_review(cfg, c))
+        self.assertFalse(spectra.auto_merge_for(cfg, c))
+        self.assertTrue(any("not accepted" in e for e in spectra.readiness(self.root, cfg, c, "merge").errors))
+
+    def test_ship_refuses(self):
+        self.approved_change()
+        cfgp = self.root / ".claude/spectra.toml"
+        cfgp.write_text(cfgp.read_text().replace('human_review = "none"', 'human_review = "all"'))
+        r = sh(["ship", "1"], self.root)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("code owner", r.stdout + r.stderr)
 
 
 class TestLint(Base):
