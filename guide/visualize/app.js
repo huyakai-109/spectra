@@ -35,6 +35,9 @@
     ifRestartP: L('Lần làm hiện tại được cất vào <code>attempts/1/</code> kèm lý do; spec quay về nháp để bạn sửa rồi duyệt lại.',
       'The current attempt is kept in <code>attempts/1/</code> with the reason; the spec goes back to draft so you can edit and approve it again.'),
     ifRestartCmd: L('spectra restart --reason "cần bảng lịch sử duyệt riêng"', 'spectra restart --reason "needs its own approval history table"'),
+    ifNoBrowser: L('Không có trình duyệt để so giao diện (CI, máy không có Node)', 'No browser to check the UI (CI, no Node)'),
+    ifNoBrowserP: L('Bước so giao diện ghi <code>ui_check: skipped</code> kèm lý do vào <code>report.md</code> và PR; tính năng vẫn đi tiếp. Muốn tắt hẳn: <code>[ui].check = "off"</code>.',
+      'The UI check records <code>ui_check: skipped</code> with the reason in <code>report.md</code> and the PR; the feature goes on. To turn it off: <code>[ui].check = "off"</code>.'),
     ifBug: L('Phát hiện một bug (tính năng đã có chạy sai)', 'You find a bug (a feature that exists works wrong)'),
     ifBugP: L('Bạn tự mở làn bug, kit không tự phát hiện bug. Duyệt plan xong, AI viết trước một test chứng minh bug (<code>spectra red</code>: verify phải fail); hook khóa test đó nên AI phải sửa code, không sửa test. PR mở thì hết khóa; test viết sai thì chỉ bạn mở khóa (<code>spectra unlock</code>). Chỉ cho bug rủi ro thấp: bug ở đăng nhập, phân quyền, thanh toán, dữ liệu hay một thay đổi yêu cầu thì đi <code>/spectra-specify</code>.',
       'You open the bug lane yourself; the kit does not detect bugs. After the plan is approved the AI first writes a test that shows the bug (<code>spectra red</code>: verify must fail); the hook locks that test, so the AI fixes the code, not the test. The lock ends when the PR opens; if the test is wrong, only you unlock it (<code>spectra unlock</code>). Low-risk bugs only: a bug in sign-in, permissions, payments or data, or a change of requirement, goes through <code>/spectra-specify</code>.'),
@@ -49,7 +52,7 @@
     spec: 'project-manager, system-architect, ux-designer',
     design: 'project-manager, ux-designer, system-architect, backend-lead',
     plan: 'backend-lead, frontend-lead, devops-engineer, qa-engineer, system-architect',
-    build: 'backend-lead, frontend-lead, qa-engineer, code-reviewer, security-reviewer, project-manager, devops-engineer',
+    build: 'backend-lead, frontend-lead, ux-designer, qa-engineer, code-reviewer, security-reviewer, project-manager, devops-engineer',
   };
   const OUT = {
     questions: { real: false, text: L(
@@ -65,8 +68,8 @@
       'T1 backend   migration RejectReason\nT2 backend   ChangeStatus; tests first for each error code\nT3 frontend  approval queue screen from the mockup   (needs T2)\nT4 qa        e2e tests for approve and reject') },
     approvePlan: { real: true, text: 'Approved docs/features/0001-product-approval/tasks.md (Huy).\nNext: /spectra-build 0001 or /spectra-run 0001  (0/2 tasks)' },
     build: { real: false, text: L(
-      'verify: pass (dotnet build && dotnet test)\nAC-1..AC-5 pass   review: 1 Important → đã sửa\nRelease: chạy migration, deploy API rồi web; rollback: revert migration',
-      'verify: pass (dotnet build && dotnet test)\nAC-1..AC-5 pass   review: 1 Important → fixed\nRelease: run the migration, deploy the API then the web; rollback: revert the migration') },
+      'verify: pass (dotnet build && dotnet test)\nUI check: màn chờ duyệt khác mockup 1 chỗ (Important) → đã sửa; ảnh trong screens/\nAC-1..AC-5 pass   review: 1 Important → đã sửa\nRelease: chạy migration, deploy API rồi web; rollback: revert migration',
+      'verify: pass (dotnet build && dotnet test)\nUI check: approval queue differs from the mockup in 1 place (Important) → fixed; screenshots in screens/\nAC-1..AC-5 pass   review: 1 Important → fixed\nRelease: run the migration, deploy the API then the web; rollback: revert the migration') },
     pr: { real: false, text: 'feat(0001): product approval\nchecks: spectra-gate ✓ verify ✓ secrets ✓ sast ✓   auto-merge: on' },
     mvpList: { real: false, text: L(
       'docs/features/mvp.md\n  1. 0001-login - đăng nhập, vai trò\n  2. 0002-products - tạo, sửa, danh sách sản phẩm\n  3. 0003-product-approval - duyệt / từ chối (cần 0001, 0002)\n+ spec.md và mockup cho từng tính năng',
@@ -119,6 +122,8 @@
       { who: 'ai', zone: ZONE_STEP, title: 'Build', sub: '/spectra-build', cmd: '/spectra-build',
         what: [L('Các lead code song song, test trước. Engine tự chạy build và test, ghi kết quả thật.',
                  'The leads code in parallel, tests first. The engine runs the build and tests itself and records the real result.'),
+               L('UX designer mở app thật và mockup trên trình duyệt, chụp ảnh từng màn vào screens/ và so khác biệt; lệch quan trọng thì frontend sửa.',
+                 'The UX designer opens the built app and the mockups in a browser, saves screenshots of each screen in screens/ and compares them; important differences are fixed by the frontend lead.'),
                L('QA kiểm từng tiêu chí, review code và bảo mật; lỗi thì sửa, tối đa 3 vòng. Sau đó release notes, runbook, mở PR.',
                  'QA checks each criterion, then code and security review; failures are fixed, up to 3 rounds. Then release notes, a runbook, and the PR.')],
         agents: AG.build, out: OUT.build },
@@ -146,8 +151,8 @@
         what: [L('Dev xem tasks.md. Duyệt kèm --run mở phiên chạy ngầm cuối.', 'A developer checks tasks.md. Approving with --run starts the last background run.')],
         out: OUT.approvePlan },
       { who: 'ai', zone: L('Chạy ngầm lần 3: /spectra-run', 'Background run 3: /spectra-run'), title: 'Build', sub: L('phần việc của /spectra-build', 'the work of /spectra-build'), cmd: null,
-        what: [L('Code, verify, QA, review, sửa lỗi (tối đa 3 vòng), release notes, runbook, mở PR với auto-merge.',
-                 'Code, verify, QA, review, fixes (up to 3 rounds), release notes, runbook, and a PR with auto-merge.')],
+        what: [L('Code, verify, so giao diện với mockup trên trình duyệt, QA, review, sửa lỗi (tối đa 3 vòng), release notes, runbook, mở PR với auto-merge.',
+                 'Code, verify, the UI checked against the mockups in a browser, QA, review, fixes (up to 3 rounds), release notes, runbook, and a PR with auto-merge.')],
         agents: AG.build, out: OUT.build },
       deploy,
     ],

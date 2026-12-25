@@ -797,6 +797,69 @@ class TestHumanReview(Base):
         self.assertIn("code owner", r.stdout + r.stderr)
 
 
+class TestUiCheck(Base):
+    """After verify, features with mockups or frontend tasks get the UI check (built UI vs mockups in a browser)."""
+
+    def built(self, **report):
+        self.approved_change()                                   # TASKS has a frontend task (web/login.tsx)
+        plan = (self.cdir / "tasks.md").read_text().replace("- [ ] T1", "- [x] T1").replace("- [ ] T2", "- [x] T2")
+        (self.cdir / "tasks.md").write_text(plan)
+        c = spectra.get_change(self.root, "1")
+        spectra.add_doc(self.root, c, "report")
+        spectra.write_meta(c.doc("report"), {"verify": "pass", **report})
+        return c
+
+    def action(self):
+        return json.loads(sh(["next", "1", "--json"], self.root).stdout)
+
+    def test_ui_check_comes_after_verify(self):
+        c = self.built()
+        self.assertTrue(spectra.needs_ui_check(spectra.load_config(self.root), c))
+        a = self.action()
+        self.assertEqual(a["action"], "ui-check")
+        self.assertIn("screens/", a["detail"])
+        self.assertIn("ui_check: skipped", a["detail"])
+
+    def test_fail_is_fixed_then_checked_again(self):
+        self.built(ui_check="fail")
+        self.assertEqual(self.action()["action"], "fix")
+
+    def test_pass_or_skipped_with_reason_goes_on_to_qa(self):
+        c = self.built(ui_check="pass")
+        self.assertEqual(self.action()["action"], "qa")
+        spectra.write_meta(c.doc("report"), {"ui_check": "skipped", "ui_check_reason": '""'})
+        cfg = spectra.load_config(self.root)
+        errs = spectra.readiness(self.root, cfg, spectra.get_change(self.root, "1"), "review").errors
+        self.assertTrue(any("without ui_check_reason" in e for e in errs), errs)
+        spectra.write_meta(c.doc("report"), {"ui_check_reason": "no browser tool in CI"})
+        f = spectra.readiness(self.root, cfg, spectra.get_change(self.root, "1"), "review")
+        self.assertFalse(any("ui_check" in e for e in f.errors), f.errors)
+        self.assertTrue(any("UI check skipped (no browser tool in CI)" in w for w in f.warnings), f.warnings)
+        self.assertEqual(self.action()["action"], "qa")
+
+    def test_off_and_backend_only(self):
+        c = self.built()
+        cfg = spectra.load_config(self.root)
+        cfg["ui"]["check"] = "off"
+        self.assertFalse(spectra.needs_ui_check(cfg, c))
+        cfg["ui"]["check"] = "auto"
+        plan = (self.cdir / "tasks.md").read_text().replace("Area: frontend", "Area: backend")
+        (self.cdir / "tasks.md").write_text(plan)
+        self.assertFalse(spectra.needs_ui_check(cfg, spectra.get_change(self.root, "1")))
+        (self.cdir / "mockups").mkdir()
+        (self.cdir / "mockups" / "login.html").write_text("<html></html>")
+        self.assertTrue(spectra.needs_ui_check(cfg, spectra.get_change(self.root, "1")))     # mockups count too
+
+    def test_init_react_sets_up_the_browser_tool(self):
+        r = sh(["init", "--stack", "react"], self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        mcp = json.loads((self.root / ".mcp.json").read_text(encoding="utf-8"))
+        args = mcp["mcpServers"]["playwright"]["args"]
+        self.assertIn("--headless", args)
+        self.assertEqual(spectra.load_config(self.root)["ui"]["serve"], "npm run dev")
+        self.assertEqual(self.write(".mcp.json"), "deny")                                   # protected: the AI adds no tools
+
+
 class TestLint(Base):
     def setUp(self):
         super().setUp()
@@ -876,7 +939,7 @@ class TestLint(Base):
 
 class TestDelivery(Base):
     def full_report(self, **meta):
-        fields = {"verify": "pending", "verify_run": '""', "qa": "pass", "review": "done", "open_issues": "0",
+        fields = {"verify": "pending", "verify_run": '""', "qa": "pass", "ui_check": "pass", "review": "done", "open_issues": "0",
                   "security_review": "done", "accepted": "pending", "status": "open", "pr": '""'}
         fields.update(meta)
         fm = "---\ndoc: report\nid: \"0001\"\n" + "".join(f"{k}: {v}\n" for k, v in fields.items()) + "---\n"
@@ -1039,7 +1102,7 @@ class TestIterative(Base):
     def green(self):
         self.assertEqual(sh(["verify", "--record", "1"], self.root).returncode, 0)
         rep = self.cdir / "report.md"
-        rep.write_text(rep.read_text().replace("qa: pending", "qa: pass").replace("review: pending", "review: done"))
+        rep.write_text(rep.read_text().replace("qa: pending", "qa: pass").replace("ui_check: n/a", "ui_check: pass").replace("review: pending", "review: done"))
 
     def test_mockups_are_part_of_the_spec(self):
         self.new_change()
@@ -1273,10 +1336,10 @@ class TestAutopilot(Base):
         self.tick("T1", "T2")
         self.assertEqual(self.nxt()["action"], "verify")
         self.assertEqual(sh(["verify", "--record", "1"], self.root).returncode, 0)
-        self.assertEqual(self.nxt()["action"], "qa")
+        self.assertEqual(self.nxt()["action"], "ui-check")                      # frontend task: built UI vs mockups
         rep = self.cdir / "report.md"
         body = rep.read_text().split("---\n", 2)[2]
-        rep.write_text(rep.read_text().replace("qa: pending", "qa: pass").replace("review: pending", "review: done")
+        rep.write_text(rep.read_text().replace("qa: pending", "qa: pass").replace("ui_check: n/a", "ui_check: pass").replace("review: pending", "review: done")
                        .replace(body, REPORT_BODY.replace("## Acceptance\nRecommend accept.\n", "## Acceptance\n")
                                 .replace("## Release\nv1.2.0; release notes written; PR #12; rollback: flag off; "
                                          "watch login_failures_total for 24 h.\n", "## Release\n")))
@@ -1337,7 +1400,7 @@ class TestAutopilot(Base):
         self.tick("T1", "T2")
         rep = self.cdir / "report.md"
         sh(["verify", "--record", "1"], self.root)
-        rep.write_text(rep.read_text().replace("qa: pending", "qa: pass").replace("review: pending", "review: done"))
+        rep.write_text(rep.read_text().replace("qa: pending", "qa: pass").replace("ui_check: n/a", "ui_check: pass").replace("review: pending", "review: done"))
         r = sh(["accept", "1", "--yes", "--reject", "wrong copy", "--force"], self.root)
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(self.nxt()["action"], "wait-human")

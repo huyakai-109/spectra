@@ -39,7 +39,7 @@ import sys
 import time
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 MIN_PY = (3, 9)
 
 # Documentation layout (docs-as-code). Folder names say WHAT a document is; WHO writes it (people or AI) is a
@@ -65,6 +65,7 @@ DEFAULTS = {
     "project": {"name": "", "stack": ""},
     "language": {"chat": "auto", "docs": "en"},
     "commands": {"verify": "", "security": ""},
+    "ui": {"check": "auto", "serve": "", "url": ""},   # UI check: built UI vs mockups in a browser (Playwright MCP)
     "gates": {
         "code": "enforce",            # enforce | ask | off : source edits need an approved plan
         "bash_writes": "enforce",     # enforce | ask | off : same gate for shell commands that write files
@@ -78,7 +79,7 @@ DEFAULTS = {
                          "**/secrets/**", "*.tfstate", "*.tfstate.*", ".npmrc", ".pypirc", "**/.aws/credentials"],
         "allow_files": [".env.example", ".env.sample", ".env.template", "*.pub"],
         "protected_paths": [".claude/**", ".github/workflows/**", ".github/CODEOWNERS", "CODEOWNERS",
-                            "docs/CODEOWNERS", ".gitlab-ci.yml", ".pre-commit-config.yaml"],
+                            "docs/CODEOWNERS", ".gitlab-ci.yml", ".pre-commit-config.yaml", ".mcp.json"],
         "protected_mode": "ask",      # ask | deny
         "protected_branches": ["main", "master", "release/*", "production"],
         "deploy_prod": [
@@ -1342,6 +1343,13 @@ def readiness(root: Path, cfg: dict, c: Change, stage: str = "merge") -> Finding
             f.err(where, f"report.md: verify is not pass (run: python3 .claude/scripts/spectra.py verify --record {c.id})")
         if not c.quick and r.get("qa") != "pass":
             f.err(where, "report.md: qa is not pass")
+        if needs_ui_check(cfg, c):
+            if r.get("ui_check") == "skipped":
+                reason = str(r.get("ui_check_reason", "")).strip()
+                (f.warn if reason else f.err)(where, f"report.md: UI check skipped ({reason})" if reason else
+                                              "report.md: ui_check is skipped without ui_check_reason")
+            elif r.get("ui_check") != "pass":
+                f.err(where, "report.md: ui_check is not pass (built UI vs mockups; or skipped with a reason)")
         if r.get("review") != "done" or str(r.get("open_issues", "0")) not in ("0", ""):
             f.err(where, "report.md: review not done or open Important issues remain")
         if c.risk == "high" and r.get("security_review") != "done":
@@ -1358,6 +1366,28 @@ def readiness(root: Path, cfg: dict, c: Change, stage: str = "merge") -> Finding
                     f.err(where, f"living spec {D_SPECS}/{slugify(cap)}.md does not list change {c.id} "
                                  "(apply the Spec delta and add the id to 'changes')")
     return f
+
+
+def needs_ui_check(cfg: dict, c: Change) -> bool:
+    """[ui].check auto: a full-lane feature with mockups or frontend tasks gets the UI check after verify."""
+    if c.quick or str((cfg.get("ui") or {}).get("check", "auto")).lower() == "off":
+        return False
+    mock = c.path / "mockups"
+    if mock.is_dir() and any(p.is_file() for p in mock.rglob("*")):
+        return True
+    return any(t["area"] == "frontend" for t in c.task_list())
+
+
+def ui_check_detail(cfg: dict, c: Change) -> str:
+    ui = cfg.get("ui") or {}
+    serve, url = str(ui.get("serve", "")).strip(), str(ui.get("url", "")).strip()
+    rel = c.path.as_posix().split("/docs/", 1)[-1]
+    return ("ux-designer: start the app (" + (f"`{serve}`" if serve else "[ui].serve is empty: find the start command")
+            + ", open " + (url or "the app's local address") + f"); serve docs/{rel}/mockups with `python3 -m http.server "
+            f"8765 --directory docs/{rel}/mockups`; with the browser tool (Playwright MCP) open each mocked screen and "
+            f"state in the mockup and in the app, save both screenshots to docs/{rel}/screens/, compare layout, fields, "
+            "actions, copy and states, write the UI check table in report.md and set ui_check: pass | fail (fail when "
+            "any row is Important). No browser tool, or the app does not start: ui_check: skipped with ui_check_reason.")
 
 
 def needs_human_review(cfg: dict, c: Change) -> bool:
@@ -1544,6 +1574,7 @@ STACKS = {
                   "infra": ["deploy/**", "**/Dockerfile", "docker-compose*.yml", "nginx/**", ".github/**"],
                   "qa": ["e2e/**", "playwright.config.*"]},
         "ci": "      - uses: actions/setup-node@v4\n        with:\n          node-version: 24\n          cache: npm\n      - run: npm ci",
+        "ui": {"serve": "npm run dev", "url": "http://localhost:5173"},
     },
 }
 
@@ -1615,6 +1646,11 @@ def cmd_init(a) -> int:
         for area, globs in spec["areas"].items():
             if not cur["areas"].get(area):
                 text, _ = set_config_line(text, "areas", area, json.dumps(globs))
+        for key, val in (spec.get("ui") or {}).items():
+            if not str(cur.get("ui", {}).get(key, "")).strip():
+                text, _ = set_config_line(text, "ui", key, json.dumps(val))
+        if spec.get("ui"):
+            put(tpl / "mcp.json", root / ".mcp.json")        # Playwright MCP for the UI check
         text, _ = set_config_line(text, "project", "stack", json.dumps(stack))
         made.append(f".claude/spectra.toml (stack {stack}: verify command, areas)")
     if a.ci:
@@ -2549,6 +2585,11 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
             return _fix(root, cfg, c, "verify failed: read the newest log in .claude/state/runs/, fix through the owning lead, "
                         f"then {PY_CMD} verify --record {n}")
         return {"action": "verify", "detail": "Record verification.", "commands": [f"{PY_CMD} verify --record {n}"]}
+    if needs_ui_check(cfg, c) and r.get("ui_check") not in ("pass", "skipped"):
+        if r.get("ui_check") == "fail":
+            return _fix(root, cfg, c, "UI check: the built UI differs from the mockups (report.md > UI check, Important "
+                        "rows): frontend-lead fixes them, verify --record, then ux-designer checks the UI again")
+        return {"action": "ui-check", "detail": ui_check_detail(cfg, c)}
     if not c.quick and r.get("qa") != "pass":
         if r.get("qa") == "fail":
             return _fix(root, cfg, c, "QA failed: fix the defects in report.md > QA, verify --record, then QA again")

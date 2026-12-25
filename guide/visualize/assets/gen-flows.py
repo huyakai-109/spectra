@@ -1,4 +1,4 @@
-"""Draws the README flow diagrams: python3 visualize/assets/gen-flows.py (writes flow-step.svg, flow-auto.svg, flow-mvp.svg, flow-bug.svg next to it)."""
+"""Draws the README flow diagrams: python3 guide/visualize/assets/gen-flows.py (writes flow-step.svg, flow-auto.svg, flow-mvp.svg, flow-bug.svg next to it)."""
 import os
 OUT=os.path.dirname(os.path.abspath(__file__))
 P={"you":("#E1F5EE","#0F6E56","#085041"),"ai":("#EEEDFE","#534AB7","#3C3489"),"stop":("#FAECE7","#993C1D","#712B13"),
@@ -60,7 +60,7 @@ items=[("you","Spec: /spectra-specify","you + agents: questions, mockups",1),
        ("stop","Stop 1: you approve","spectra approve design",None),
        ("ai","Plan: you type /spectra-plan","area leads, qa-engineer, architect",3),
        ("stop","Stop 2: you approve","spectra approve plan",None),
-       ("ai","Build: you type /spectra-build","leads code, verify, QA, review, release notes",4),
+       ("ai","Build: you type /spectra-build","leads code, verify, UI check, QA, review, PR",4),
        ("eng","PR auto-merge","when CI is green",None,24),
        ("you","Deploy","runbook in report.md",None)]
 pos=column(d,90,items)
@@ -68,9 +68,9 @@ d.zone(CX-30,pos[2][0]-34,CW+60,pos[6][1]-pos[2][0]+48,"In Claude Code|you type 
 # fix loop beside build
 by=pos[6][0]; d.box(SX+20,by,SW-20,NH,"ai","Fix","max 3 rounds")
 d.arrow(f"M{CX+CW+30} {by+18} L{SX+18} {by+18}"); d.arrow(f"M{SX+20} {by+40} L{CX+CW+32} {by+40}")
-d.text(SX+20+(SW-20)/2,by-8,"QA or review fails",11,"400","#5F5E5A")
+d.text(SX+20+(SW-20)/2,by-8,"UI, QA or review fails",11,"400","#5F5E5A")
 h=pos[-1][1]+70
-d.save("flow-step","Spectra: step by step","A new feature, step by step: you write the spec with the agents and approve it, then type /spectra-design, approve the design, type /spectra-plan, approve the plan, type /spectra-build; the pull request merges when CI is green and you deploy.",h)
+d.save("flow-step","Spectra: step by step","A new feature, step by step: you write the spec with the agents and approve it, then type /spectra-design, approve the design, type /spectra-plan, approve the plan, type /spectra-build; the build checks the UI against the mockups in a browser after verify; the pull request merges when CI is green and you deploy.",h)
 
 # 2. automatic with stops
 d=D(); d.text(30,36,"Automatic, with stops",20,"700","#2C2C2A","start")
@@ -81,7 +81,7 @@ items=[("you","Spec: /spectra-specify","you + agents: questions, mockups",1),
        ("stop","Stop 1: you approve","spectra approve design --run",None,24),
        ("ai","Plan (the /spectra-plan work)","area leads, qa-engineer, architect",3,24),
        ("stop","Stop 2: you approve","spectra approve plan --run",None,24),
-       ("ai","Build (the /spectra-build work)","leads code, verify, QA, review, release notes",4,24),
+       ("ai","Build (the /spectra-build work)","leads code, verify, UI check, QA, review, PR",4,24),
        ("eng","PR auto-merge","when CI is green",None),
        ("you","Deploy","runbook in report.md",None,24)]
 pos=column(d,90,items)
@@ -89,7 +89,7 @@ for i,lab in ((2,"Background run 1|/spectra-run, no window;|ends at stop 1"),(4,
     d.zone(CX-30,pos[i][0]-34,CW+60,NH+48,lab) if i!=6 else d.zone(CX-30,pos[6][0]-34,CW+60,pos[7][1]-pos[6][0]+48,lab)
 by=pos[6][0]; d.box(SX+20,by,SW-20,NH,"ai","Fix","max 3 rounds")
 d.arrow(f"M{CX+CW+30} {by+18} L{SX+18} {by+18}"); d.arrow(f"M{SX+20} {by+40} L{CX+CW+32} {by+40}")
-d.text(SX+20+(SW-20)/2,by-8,"QA or review fails",11,"400","#5F5E5A")
+d.text(SX+20+(SW-20)/2,by-8,"UI, QA or review fails",11,"400","#5F5E5A")
 # explanation on the left of run 1
 y1=pos[2][0]
 for k,l in enumerate(["Progress: /spectra-status","Log: .claude/state/runs/"]):

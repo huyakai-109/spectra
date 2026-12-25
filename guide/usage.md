@@ -138,7 +138,80 @@ spectra approve plan                                                       # you
    accept it, like the quick lane.
 4. If the test itself is wrong (it misread the requirement), you check it and run `spectra unlock`.
 
-![The bug lane](../visualize/assets/flow-bug.svg)
+![The bug lane](visualize/assets/flow-bug.svg)
+
+### UI check: the built UI next to the mockups
+
+**When it runs:** in the build, after verify and before QA, for every feature (not the quick or bug lane) that has
+mockups or frontend tasks. You do nothing; `[ui].check = "off"` turns it off.
+
+**What happens:**
+1. The UX designer starts the app (`[ui].serve`, opens `[ui].url`) and serves the feature's `mockups/`.
+2. With the browser tool (Playwright MCP, set up by `init --stack react` in `.mcp.json`; Claude Code asks you once
+   to allow it) it opens every mocked screen and state in both, and saves the pairs of screenshots in the feature's
+   `screens/`.
+3. It compares layout, fields, buttons, text and states (empty, loading, error) and writes the UI check table in
+   `report.md`: Important when the app differs from the approved mockup or fails accessibility, Nit otherwise.
+4. Any Important row: `ui_check: fail`; the frontend lead fixes it, verify runs again, the check runs again (at most
+   3 rounds, then the AI asks you). None: `ui_check: pass`, on to QA.
+5. No browser (CI, no Node) or the app will not start: `ui_check: skipped` with the reason, written in `report.md`
+   and the pull request; the feature continues and delivery shows it as a warning.
+
+Other stacks: add `.mcp.json` yourself (copy `.claude/templates/mcp.json`) and set `[ui].serve` and `[ui].url`.
+
+### After the build: pull request, CI and merge
+
+When the code works, the AI does the rest up to the merge; you deploy.
+
+1. **Delivery prep** (AI): acceptance against the spec, release notes, the deploy and rollback runbook in
+   `report.md` > Release, the architecture docs if the system changed.
+2. **Pull request** (AI): commit on `feat/<NNNN>-<slug>`, push, `gh pr create` with the PR template; the link is saved in
+   `report.md`. Without `gh` the AI writes the PR text into `report.md` and stops.
+3. **CI on the pull request** (GitHub Actions): `spectra-gate` (documents, evidence, QA, reviews), `verify` (build and
+   tests again), the security scans, and the Claude review (`REVIEW.md`; not on drafts).
+4. **Merge**, one of two ways (below).
+5. **Deploy** to production: always people, with the runbook. The AI never deploys.
+
+**Merged by GitHub or reviewed by you: the kit decides from three things you chose.**
+
+| You choose | Where | When | Default |
+|---|---|---|---|
+| `[autonomy].merge`: `"auto"` or `"human"` | `.claude/spectra.toml` | once, when you install the kit | `"auto"` |
+| `[autonomy].human_review`: `"none"`, `"high"` or `"all"` | `.claude/spectra.toml` | once, when you install the kit | `"none"` |
+| the lane: `/spectra-specify` (full) or `/spectra-plan --quick` / `--bug` | the command you type | when you start the work | - |
+| `risk: high` (optional) | the front matter of `spec.md` | when you write the spec | empty: the AI rates it |
+
+A pull request **merges by itself** only when all three hold; otherwise it **waits for you**:
+1. the full lane (not quick, not bug);
+2. `merge = "auto"`;
+3. `human_review` does not cover it: `"none"` covers nothing, `"high"` covers features with `risk: high`
+   (sign-in, payments, personal data, migrations, infrastructure), `"all"` covers every pull request.
+
+On GitHub you see it at once: a normal pull request merges by itself when the required checks pass; a **draft**
+waits for you.
+
+**When the pull request waits for you:**
+1. Read the diff and the CI results on GitHub, and the feature's `report.md`: evidence per criterion, QA, UI check,
+   reviews, and above all *Decisions and assumptions* (where the AI decided alone).
+2. Agree: `spectra accept` (the active feature; or `spectra accept <name>`). The kit checks the evidence again and
+   records who accepted and when. Then mark the pull request ready and merge it.
+3. Disagree: `spectra accept --reject "reason"`. The next run fixes it on the same branch and pull request and asks
+   you again.
+
+**Which settings when:**
+
+| Situation | Set |
+|---|---|
+| Existing code, or tests you do not trust yet | `merge = "human"`: every pull request waits for you |
+| Tests you trust, but money, data or sign-in must pass a person | `merge = "auto"`, `human_review = "high"`, and write `risk: high` in the specs that must |
+| A team where a code owner reviews everything | `merge = "auto"`, `human_review = "all"` (CODEOWNERS approve) |
+| A new product with good tests, speed first | the defaults: `merge = "auto"`, `human_review = "none"` |
+
+Quick and bug lanes always wait for you, whatever the settings. With an MVP and pull requests that wait for you, the
+queue goes on to the next feature after you merge.
+
+For auto-merge, GitHub needs once: **Allow auto-merge**, a ruleset that requires the Spectra checks, and `gh` signed in
+([CI and auto-merge](reference.md#ci-and-auto-merge)). Without the ruleset the kit refuses to turn auto-merge on.
 
 ### Tips for good results
 1. **Spend the time in `/spectra-specify`.** The spec decides almost everything: answer the agents' questions fully,
@@ -166,7 +239,7 @@ your spec and your code. In a repository for a badminton court booking app, for 
   renderer: white rounded boxes on a grid with a line icon, coloured by role (blue for people, clients, databases and
   external systems; green for services, gateways and workers; red for caches and queues), straight or right-angled
   lines that never cross a box, arrows labelled `Save payment [SQL]` and coloured by kind, a dashed system
-  boundary. [An example of the style](../visualize/assets/example-containers.svg) (a court booking app, only to show the look).
+  boundary. [An example of the style](visualize/assets/example-containers.svg) (a court booking app, only to show the look).
 - **Where the drawings live:** the container diagram is a short text spec in a `spectra-draw` block of the `.md`;
   `spectra draw` renders it to an SVG next to the document, which GitHub shows as a picture. The ER and sequence
   diagrams are Mermaid, which GitHub draws itself. Either way the pull request shows a change line by line.

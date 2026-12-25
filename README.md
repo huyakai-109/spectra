@@ -3,7 +3,7 @@
 **Anthropic's AI-native SDLC playbook, built into Claude Code: you write and approve the spec, a team of 9 AI agents
 turns it into a tested, reviewed pull request, and stops at the gates where people decide.**
 
-![version](https://img.shields.io/badge/version-1.1.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-1.2.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skills%20%2B%20agents%20%2B%20hooks-8A2BE2)
 
 The name is **Spec** + **tra**ce: everything the AI produces (requirements, design, tasks, code, tests) traces back to
@@ -67,6 +67,10 @@ the part of the intent, `requirements.md` + `design.md` the part of the playbook
 files changed outside `tasks.md` (*plan mode as default*); a `REVIEW.md` for the review workflow and
 `[autonomy].human_review` so code owners review the pull requests you choose (*AI in the PR review loop*).
 
+**Added in 1.2:** a UI check: after verify, the UX designer opens the built app and the mockups in a browser
+(Playwright MCP), saves the screenshots in the feature's `screens/` and lists the differences; important ones are
+fixed like failed QA (*give Claude a way to see its work*).
+
 Measured against the playbook's plays, in the order Spectra will close the rest:
 
 | Next | Play |
@@ -115,24 +119,26 @@ The stops are the same; what differs is who starts the next phase.
 | Who runs the phases | you, in Claude Code, watching | the AI in the background (`/spectra-run`) | the AI in the background (`/spectra-run`) |
 | Good for | new features on a product that exists | features where you only want to check the documents | one feature in one go; for a whole MVP: `spectra approve mvp --run --no-stops` |
 
+**After the build:** the AI opens the pull request; GitHub merges it when the checks pass, or it opens as a draft and waits for you (quick and bug lanes, `merge = "human"`, `[autonomy].human_review`). Which and when: [guide/usage.md](guide/usage.md#after-the-build-pull-request-ci-and-merge). People always deploy.
+
 **No number needed.** Commands work on the **active feature**: the one you are writing or building (marked `*` in
 `spectra status`). To name another, add its name or number: `spectra approve product-approval design`,
 `/spectra-design 3`. Every approval prints the feature it approves and asks before it writes.
 
 **Step by step** (a new feature): you type each phase skill and approve at the two stops.
 
-![Step by step: spec, approve, then /spectra-design, stop 1, /spectra-plan, stop 2, /spectra-build, pull request, deploy](visualize/assets/flow-step.svg)
+![Step by step: spec, approve, then /spectra-design, stop 1, /spectra-plan, stop 2, /spectra-build, pull request, deploy](guide/visualize/assets/flow-step.svg)
 
 **Automatic, with stops:** every approval with `--run` starts Claude Code in the background (`claude -p "/spectra-run 1"`,
 no window). `/spectra-run` does the next phase's work, with the same agents as the phase skill, and ends at the next
 stop. Progress: `/spectra-status`; log: `.claude/state/runs/`.
 
-![Automatic with stops: three background runs, one per phase, each ending at the next approval](visualize/assets/flow-auto.svg)
+![Automatic with stops: three background runs, one per phase, each ending at the next approval](guide/visualize/assets/flow-auto.svg)
 
 **MVP:** the whole app described once (`/spectra-specify --mvp`), approved once, built one feature after another, one
 pull request each; the next feature starts after the merge.
 
-![MVP: describe the app, approve once, then a background queue builds each feature to its own merged pull request](visualize/assets/flow-mvp.svg)
+![MVP: describe the app, approve once, then a background queue builds each feature to its own merged pull request](guide/visualize/assets/flow-mvp.svg)
 
 **Bug fix:** when a feature that exists works wrong, use the bug lane, `/spectra-plan --bug <what is wrong>`. You
 choose it; nothing detects bugs on its own. The AI first writes a test that fails because of the bug, the hook locks
@@ -140,13 +146,13 @@ that test, and the fix has to go into the code. Only for low-risk bugs: a bug in
 data or a migration, or a change of what the feature should do, goes through `/spectra-specify` like a feature.
 Details: [guide/usage.md](guide/usage.md#bug-fix-the-bug-lane).
 
-![Bug fix: describe the bug, approve the plan, a failing test first that the hook locks, then the fix, then the pull request](visualize/assets/flow-bug.svg)
+![Bug fix: describe the bug, approve the plan, a failing test first that the hook locks, then the fix, then the pull request](guide/visualize/assets/flow-bug.svg)
 
 ## Your system, drawn
 
 Once Spectra is in your repository, the agents describe **your** system in `docs/architecture/overview.md`: context,
 containers, the main flows, deployment and the database, and each feature's `design.md` shows what it changes. The
-diagrams follow one drawing style ([example](visualize/assets/example-containers.svg)); what they show always comes
+diagrams follow one drawing style ([example](guide/visualize/assets/example-containers.svg)); what they show always comes
 from your code. Details: [guide/usage.md](guide/usage.md#your-system-drawn-system-design-and-database).
 
 ## Requirements
@@ -169,7 +175,7 @@ python3 .claude/scripts/spectra.py init --name "Product name" --ci    # Windows:
 Then, in Claude Code: `/spectra-discover` once, and for each feature `/spectra-specify` followed by
 `spectra approve`. The rest of this page explains each step.
 
-To click through one feature step by step, open `visualize/index.html` in a browser (Vietnamese and English: the
+To click through one feature step by step, open `guide/visualize/index.html` in a browser (Vietnamese and English: the
 VI / EN switch at the top, or `?lang=en`).
 
 ## Documentation
@@ -190,7 +196,7 @@ VI / EN switch at the top, or `?lang=en`).
 ## Developing Spectra
 
 ```bash
-python -m unittest discover -s tests      # 91 tests
+python -m unittest discover -s tests      # 96 tests
 ```
 
 Released under the [MIT License](LICENSE).

@@ -28,10 +28,10 @@ spectra/
 │   │                            rule template for /spectra-discover, .editorconfig for .NET (dotnet/)
 │   └── scripts/                 spectra.py (engine), spectra_draw.py (draws the container diagrams), spectra-hook.sh
 ├── docs/                        → copy to <project>/docs/ (documentation skeleton)
-├── guide/                       usage.md, reference.md (this page), standards.md (no need to copy)
-├── visualize/                   click-through simulation of one feature (open index.html in a browser), and assets/:
+├── guide/                       for people using the kit (no need to copy):
+│   ├── usage.md, reference.md (this page), standards.md
+│   └── visualize/               click-through simulation of one feature (open index.html in a browser), and assets/:
 │                                the README diagrams (gen-flows.py draws them) and an example of the drawing style
-│                                (no need to copy)
 └── tests/                       only for developing the kit (no need to copy)
 ```
 
@@ -141,6 +141,7 @@ Safe auto-merge (required):
 
 `ship` **refuses to enable auto-merge** when the main branch does not require the Spectra checks. If the ruleset requires a
 person's approval, the PR waits for that person. To have people merge, set `merge = "human"` in `.claude/spectra.toml`.
+Which pull requests merge by themselves and which wait for you, and which settings to use when: [After the build](usage.md#after-the-build-pull-request-ci-and-merge).
 
 ## Configuration: `.claude/spectra.toml`
 
@@ -152,6 +153,7 @@ person's approval, the PR waits for that person. To have people merge, set `merg
 | where a run waits for people after the spec | `[autonomy].stops`: `["design", "plan"]` (default), `["plan"]`, `[]`; `approve --no-stops` skips both for one feature |
 | no background runs, always both stops | `[autonomy].mode = "supervised"` |
 | features run without the plan stop: high risk still waits for you | `[autonomy].max_auto_risk = "medium"` |
+| the UI check after verify (built UI vs mockups in a browser) | `[ui].check`: `"auto"` (features with mockups or frontend tasks) or `"off"`; `[ui].serve` starts the app, `[ui].url` is where it opens |
 | which pull requests wait for a code owner although `merge = "auto"` | `[autonomy].human_review`: `"none"` (default), `"high"` (high risk), `"all"` |
 | stack, language, verify command | `[project].stack`, `[language]`, `[commands]` |
 | how strictly code edits are blocked without an approved plan; how strictly documents are checked | `[gates]`: `code`, `bash_writes` (`enforce`/`ask`/`off`), `lint` (`error`/`warn`/`off`) |

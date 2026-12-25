@@ -12,6 +12,7 @@ Spectra-Change: <!-- the change number, e.g. 3 (or use a branch named feat/0003-
 ## Checklist
 - [ ] `python3 .claude/scripts/spectra.py check` is READY
 - [ ] Every acceptance criterion has passing evidence in report.md
+- [ ] UI check: the built UI matches the mockups (screenshots in `screens/`), or why it was skipped
 - [ ] QA pass; code review done with no open Important finding
 - [ ] Security review done (high risk) and threat model updated
 - [ ] Living documents in `docs/capabilities/` and `docs/architecture/overview.md` updated

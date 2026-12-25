@@ -96,7 +96,7 @@ Placing boxes on the grid (row 1 is the top; `.5` puts a box between two columns
 ### Example
 
 Only to show the style, on a small system: a court booking app with one API (a modular monolith). Draw the system
-the repository really has. Rendered: `visualize/assets/example-containers.svg` in the kit.
+the repository really has. Rendered: `guide/visualize/assets/example-containers.svg` in the kit.
 
 ```text
 title: Court booking - containers

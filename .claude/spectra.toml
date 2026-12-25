@@ -45,6 +45,13 @@ infra = []         # e.g. ["infra/**", "deploy/**", "Dockerfile", "docker-compos
 qa = []            # e.g. ["e2e/**", "tests/**"]
 mode = "ask"       # a lead editing outside its area: ask | deny
 
+[ui]
+# UI check: after verify, ux-designer opens the built app and the mockups in a browser (Playwright MCP, .mcp.json),
+# compares them and saves the screenshots in the feature's screens/; Important differences are fixed like failed QA.
+check = "auto"   # auto = features with mockups or frontend tasks | off
+serve = ""       # command that starts the app, e.g. "npm run dev" (init fills it for React)
+url = ""         # where the app opens, e.g. "http://localhost:5173"
+
 [autonomy]
 # People write and approve docs/features/NNNN-slug/spec.md. Then the AI team derives requirements and design (stop 1),
 # plans the tasks (stop 2) and builds, verifies, tests, reviews, fixes and opens a pull request.

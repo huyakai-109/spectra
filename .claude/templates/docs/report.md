@@ -5,6 +5,8 @@ id: "{{ID}}"
 verify: pending          # pending | pass | fail   (engine-owned: python3 .claude/scripts/spectra.py verify --record <id>)
 verify_run: ""           # engine-owned: when, where, commit, exit code
 qa: pending              # pending | pass | fail   (QA engineer: every criterion verified, exploratory done)
+ui_check: n/a            # n/a | pass | fail | skipped  (ux-designer: built UI vs mockups in a browser)
+ui_check_reason: ""      # why the UI check was skipped (no browser tool, the app does not start)
 review: pending          # pending | done
 open_issues: 0           # open Important review findings
 security_review: n/a     # n/a | pending | done    (required when risk is high)
@@ -27,6 +29,14 @@ merge: ""                # engine-owned: auto when ship enabled auto-merge
 ## QA
 <!-- QA engineer: test design used, regression scope, exploratory testing charter and findings,
      defects found (severity, status). -->
+
+## UI check
+<!-- ux-designer, after verify, for features with mockups or frontend tasks: the built UI next to the mockup in a
+     browser (Playwright MCP); screenshots in screens/. Important = differs from the approved mockup or fails WCAG.
+| Screen and state | Mockup | App | Difference | Severity | Status |
+|---|---|---|---|---|---|
+| List, empty | screens/mockup-list-empty.png | screens/app-list-empty.png | none | - | - |
+-->
 
 ## Review
 <!-- code-reviewer (code), system-architect (architecture), security-reviewer (security), ux-designer (built UI).

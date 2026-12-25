@@ -6,12 +6,14 @@ allowed-tools: Bash(python3 *spectra.py *), Bash(python *spectra.py *), Bash(py 
 
 # Build (code, verify, QA, review, deliver, pull request)
 
+UI check (`ui-check`, after verify, for features with mockups or frontend tasks): `ux-designer` opens the built app and the mockups with the browser tool (Playwright MCP from `.mcp.json`), saves the screenshots in the feature's `screens/` and fills report.md > UI check. `ui_check: fail` is fixed like failed QA (frontend-lead, at most 3 rounds, then ask). No browser tool or the app will not start: `ui_check: skipped` with `ui_check_reason`, and the pull request body says why.
+
 Phase 4 of 4: spec -> design -> plan -> **build**. tasks.md is approved, so code edits are open for this feature.
 
 1. No feature given: use the active one (`python3 .claude/scripts/spectra.py next --json` names it). Read
    `.claude/skills/spectra-run/SKILL.md` and follow its **Start**, **Loop**, **Questions during the run**,
    **Never** and **Stop** sections, with one limit: do only the actions whose `phase` in `next <id> --json` is
-   `build` (`red`, `build`, `verify`, `qa`, `review`, `security-review`, `fix`, `next-slice`, `deliver-prep`,
+   `build` (`red`, `build`, `verify`, `ui-check`, `qa`, `review`, `security-review`, `fix`, `next-slice`, `deliver-prep`,
    `open-pr`, `ship`). If `next` names a design or plan action, the documents changed after approval: stop and tell the user
    which stop to pass again.
 2. Commits: one per finished task or fix (`feat(<id>): ...`, `test(<id>): ...`) on `feat/<id>-<slug>`; never on a

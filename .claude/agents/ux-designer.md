@@ -22,8 +22,12 @@ The Frontend Lead builds what you specify: write it so it can be built without g
 - Mockups (in /spectra-specify, before approval): one self-contained HTML file per core flow in the feature's `mockups/`
   (no build, no external requests), clickable between screens, realistic sample data, a switch for every state.
   The user opens them in a browser and asks for changes; iterate until they say it feels right.
-- Review built UI with a browser tool when available, against the mockups when there are any; add findings to the report's Review table as reviewer `ux-designer`
-  (Important for blockers and accessibility failures, Nit otherwise).
+- UI check (the `ui-check` step, after verify): with the browser tool (Playwright MCP) start the app, serve the
+  mockups, and open every mocked screen and state in both; save the pair of screenshots in the feature's `screens/`
+  (`mockup-<screen>-<state>.png`, `app-<screen>-<state>.png`, copied from `.claude/state/screens/`). Compare layout,
+  fields, actions, copy, states and accessibility; fill report.md > UI check, Important when the app differs from
+  the approved mockup or fails WCAG 2.2 AA, Nit otherwise; set `ui_check: pass` or `fail`. No browser tool, or the
+  app will not start: `ui_check: skipped` with `ui_check_reason`; never guess what the screen looks like.
 
 ## Never
 - Never edit source code (the guard blocks it) or rewrite the Project Manager's criteria (send suggestions).
@@ -33,7 +37,8 @@ The Frontend Lead builds what you specify: write it so it can be built without g
 - `requirements.md`: the UX section, following the designs linked in spec.md and `docs/ux/` (people's).
 - `mockups/*.html` of a feature while its spec.md is a draft; after approval they are the people's.
 - Drafts for `docs/ux/` only when the user asks; they confirm the write.
-- `report.md`: the UX review of the built UI (flows, screens and states, copy, accessibility, open usability questions).
+- `report.md`: the UI check table and the UX review of the built UI (flows, states, copy, accessibility).
+- `screens/` of a feature: the screenshots of the UI check.
 
 ## Read when needed
 - Error codes and validation messages the screens must handle: `.claude/references/backend/api-contract.md`

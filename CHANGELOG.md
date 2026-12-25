@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.2.0 - 2026-12-24
+
+Adds one step to the build; nothing that 1.1 does changes for features without mockups or frontend tasks.
+
+- **UI check** (`ui-check`, after verify and before QA, for features with mockups or frontend tasks): the UX
+  designer starts the app, opens every mocked screen and state in the mockup and in the app with the browser tool
+  (Playwright MCP), saves both screenshots in the feature's `screens/` and writes the UI check table in `report.md`.
+  `ui_check: fail` (an Important difference) is fixed like failed QA; no browser or no app gives `ui_check: skipped`
+  with `ui_check_reason`, shown in the pull request and as a delivery warning.
+- `[ui]` in `spectra.toml`: `check = "auto" | "off"`, `serve`, `url`. `init --stack react` fills them
+  (`npm run dev`, `http://localhost:5173`) and adds `.mcp.json` with Playwright MCP (headless, isolated profile).
+- `.mcp.json` is a protected path: the AI cannot add tools to it.
+- The pull request template asks for the UI check.
+- `visualize/` moved into `guide/visualize/`: the repository root keeps `.claude/` (the kit), `docs/` (the skeleton
+  to copy), `guide/` (for people) and `tests/`.
+- Docs: "After the build: pull request, CI and merge" in `guide/usage.md`: what happens after the code works, which
+  pull requests merge by themselves and which wait for you, who sets what and when, and which settings to use when.
+
 ## 1.1.0 - 2026-12-23
 
 Closes three gaps against Anthropic's AI-native SDLC playbook. Nothing that 1.0 does changes; every addition is a
