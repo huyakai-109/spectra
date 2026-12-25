@@ -4,7 +4,7 @@ Installation, configuration and every command. Overview: [README](../README.md).
 
 ## What the kit contains
 
-Two folders, `.claude/` and `docs/`, are copied straight into the project root:
+Only `.claude/` is copied into the project root; `init` creates `docs/` from `.claude/templates/docs/`:
 
 ```text
 spectra/
@@ -12,7 +12,8 @@ spectra/
 │   ├── CLAUDE.md                working rules Claude reads every session
 │   ├── settings.json            hooks (guardrail + Stop hook) and permissions
 │   ├── spectra.toml             kit configuration: verify command, code areas, autonomy level
-│   ├── agents/                  9 agents (table below)
+│   ├── agents/                  10 agents (table below)
+│   ├── evals/                   guardrail eval cases (spectra eval)
 │   ├── skills/spectra-*/        /spectra-specify, /spectra-design, /spectra-plan, /spectra-build, /spectra-run, /spectra-discover, /spectra-status
 │   ├── rules/                   short standards, loaded only when the AI edits a file matching `paths:`
 │   │   ├── spectra-docs.md      how documents in docs/ are written
@@ -25,9 +26,9 @@ spectra/
 │   │   ├── backend/             feature-flow.md, api-contract.md, excel-import-export.md, deployment.md
 │   │   └── frontend/            feature-flow.md, react.md, sign-in.md
 │   ├── templates/               document templates (docs/), CI workflows, PR template, CODEOWNERS,
-│   │                            rule template for /spectra-discover, .editorconfig for .NET (dotnet/)
+│   │                            rule template for /spectra-discover, .editorconfig for .NET (dotnet/),
+│   │                            managed settings (managed/), spec writer for claude.ai (claude-ai/), .mcp.json
 │   └── scripts/                 spectra.py (engine), spectra_draw.py (draws the container diagrams), spectra-hook.sh
-├── docs/                        → copy to <project>/docs/ (documentation skeleton)
 ├── guide/                       for people using the kit (no need to copy):
 │   ├── usage.md, reference.md (this page), standards.md
 │   └── visualize/               click-through simulation of one feature (open index.html in a browser), and assets/:
@@ -37,7 +38,7 @@ spectra/
 
 At run time the engine keeps its state in `.claude/state/` (added to `.gitignore` automatically).
 
-**The 9 agents:**
+**The 10 agents:**
 
 | Agent | Model | Does |
 |---|---|---|
@@ -50,11 +51,12 @@ At run time the engine keeps its state in `.claude/state/` (added to `.gitignore
 | qa-engineer | sonnet | test plan for every acceptance criterion, adds missing tests, decides `qa: pass/fail` |
 | code-reviewer | sonnet | read-only: reviews the diff against the spec, the plan and the team standard |
 | security-reviewer | opus | read-only: threat model (STRIDE), security review; required for high risk |
+| verifier | sonnet | did not build it: runs the app and tries every acceptance criterion as a user; changes no code |
 
 ## Install in a project (once)
 
 ```bash
-cp -r spectra/.claude spectra/docs /path/to/project/      # Windows: copy both folders with Explorer
+cp -r spectra/.claude /path/to/project/                  # Windows: copy the .claude folder with Explorer
 cd /path/to/project
 python3 .claude/scripts/spectra.py init --name "Product name" --ci
 python3 .claude/scripts/spectra.py doctor                    # checks that everything works
@@ -86,26 +88,36 @@ you draft the vision and roadmap. For a repository with an existing `docs/` fold
 
 ## The `docs/` folder
 
-| Folder / file | What it is | Written by |
-|---|---|---|
-| `product/vision.md`, `product/roadmap.md` | product direction | people |
-| `requirements/brs-<domain>.md` | business rules, processes, non-functional requirements, data and compliance | people |
-| `ux/` (optional) | UI/UX design when there is a designer | people |
-| `features/NNNN-name/spec.md` | **the only input you approve** | people |
-| `features/NNNN-name/mockups/` | HTML mockups of the main flows, approved with the spec | people (ux-designer drafts) |
-| `features/NNNN-name/requirements.md`, `design.md`, `tasks.md`, `report.md` | what the AI derives, and the evidence | AI |
-| `features/NNNN-name/attempts/N/` | discarded attempts (`restart`), with the reason | engine |
-| `architecture/overview.md` | the current architecture | AI, reviewed by people in the PR |
-| `architecture/decisions/` | ADRs | people decide, the AI only proposes |
-| `capabilities/` | what the system does today | AI |
-| `operations/` | runbooks, SLOs | AI drafts, people review |
+You do not copy or create it. `spectra init` makes the skeleton from `.claude/templates/docs/`, and each step of
+the work adds its own files:
+
+| Folder / file | What it is | Written by | Created when |
+|---|---|---|---|
+| `README.md` | map of the documents | AI | `init` |
+| `product/vision.md`, `product/roadmap.md` | product direction | people | `init` (template); `/spectra-discover` drafts them with you |
+| `requirements/brs-<domain>.md` | business rules, processes, non-functional requirements, data and compliance | people | `/spectra-discover` (the folder: `init`) |
+| `ux/` (optional) | UI/UX design when there is a designer | people | by hand, when you have one |
+| `features/NNNN-name/spec.md` | **the only input you approve** | people | `/spectra-specify`, `spectra new` or `spectra intake` |
+| `features/NNNN-name/mockups/` | HTML mockups of the main flows, approved with the spec | people (ux-designer drafts) | `/spectra-specify` |
+| `features/NNNN-name/requirements.md`, `design.md` | what the AI derives from the spec | AI | `/spectra-design` |
+| `features/NNNN-name/tasks.md` | the plan | AI | `/spectra-plan` |
+| `features/NNNN-name/report.md`, `screens/` | evidence, decisions, UI check screenshots | AI | `/spectra-build` |
+| `features/NNNN-name/attempts/N/` | discarded attempts (`restart`), with the reason | engine | `spectra restart` |
+| `architecture/overview.md` | the current architecture | AI, reviewed by people in the PR | `init` (template); `/spectra-discover` fills it; each build updates it |
+| `architecture/decisions/` | ADRs | people decide, the AI only proposes | the folder: `init`; an ADR when the architect proposes one |
+| `capabilities/` | what the system does today | AI | the folder: `init`; a file per capability at delivery |
+| `operations/` | runbooks, SLOs | AI drafts, people review | `init` (README); runbooks at delivery |
+
+Deleted a skeleton file by mistake? Run `spectra init` again: it adds what is missing and never overwrites a file
+that exists.
 
 Each file's front matter says `source: human` or `source: ai`. The hook **blocks the AI from editing people's
 documents** unless you confirm. In a background run nobody is there to confirm, so it cannot edit them.
 
 ## Risk and security
 
-project-manager rates every feature's risk (`risk: low | medium | high` in `requirements.md`):
+Every feature has a risk: you can set it in `spec.md` (`risk: high`), and project-manager rates it in `requirements.md`.
+The highest of the two counts, so the AI can raise the risk you set but never lower it:
 
 | Risk | Also required |
 |---|---|
@@ -127,6 +139,11 @@ warns you to check the rating.
 | `workflows/spectra-check.yml` | job `spectra-gate` (`spectra.py check`: the feature in the PR has the documents, tests and reviews it needs to merge) and job `verify` (the project's verify command) |
 | `workflows/security.yml` | jobs `secrets`, `sast`, `dependency-review` on PRs; `sbom` on push |
 | `workflows/claude-review.yml` | Claude comments a review on the PR, never approves. Needs the `ANTHROPIC_API_KEY` secret; delete the file if not wanted |
+| `workflows/claude-ci-fix.yml` | a red check on a feature PR: Claude fixes it on the branch, at most `[ci].fix_rounds`, then asks a person |
+| `workflows/claude-mention.yml` | `@claude ...` in a PR comment by someone with write access: Claude makes the change |
+| `workflows/deploy.yml` | dev, staging, production with GitHub Environments; commands in `[deploy]`; production refuses to run without a protection rule |
+| `workflows/spectra-maintain.yml` | weekly `[maintain].audit`; findings become a draft spec in a draft PR |
+| `workflows/spectra-evals.yml` | guardrail evals when a PR changes `.claude/` |
 | `pull_request_template.md`, `CODEOWNERS` | PR template; a person must approve changes to `docs/` |
 | `REVIEW.md` (repository root) | what the Claude review checks, Important versus Nit, at most 5 nits, what to skip; edit it to tune the review |
 
@@ -155,6 +172,12 @@ Which pull requests merge by themselves and which wait for you, and which settin
 | features run without the plan stop: high risk still waits for you | `[autonomy].max_auto_risk = "medium"` |
 | the UI check after verify (built UI vs mockups in a browser) | `[ui].check`: `"auto"` (features with mockups or frontend tasks) or `"off"`; `[ui].serve` starts the app, `[ui].url` is where it opens |
 | which pull requests wait for a code owner although `merge = "auto"` | `[autonomy].human_review`: `"none"` (default), `"high"` (high risk), `"all"` |
+| format and lint after each AI edit | `[format]`: `on_edit`, `command`, `lint`, `files` (`{file}` = the edited file) |
+| CI fixes and `@claude` | `[ci]`: `fix`, `fix_rounds`, `mention` |
+| deploy commands per environment | `[deploy]`: `dev`, `staging`, `production` |
+| weekly audit, evals | `[maintain]`: `schedule`, `audit`; `[evals]`: `on_pr`, `timeout` |
+| parallel worktrees, verifier | `[autonomy].worktrees`, `[autonomy].verifier` |
+| Jira (prepared) | `[jira]`: `site`, `project`, `email_env`, `token_env`; `init --jira` adds the Atlassian MCP |
 | stack, language, verify command | `[project].stack`, `[language]`, `[commands]` |
 | how strictly code edits are blocked without an approved plan; how strictly documents are checked | `[gates]`: `code`, `bash_writes` (`enforce`/`ask`/`off`), `lint` (`error`/`warn`/`off`) |
 | words that force a risk re-check | `[security].high_risk_keywords` |
@@ -194,6 +217,10 @@ python3 .claude/scripts/spectra.py init --name "Product name" --ci   # first tim
 spectra init --stack react                                           # empty repository: say the stack (dotnet | react)
 spectra init --set "commands.verify=npm run lint && npm test -- --run"   # change one setting
 spectra doctor                                                       # check the installation, hooks, CI and CODEOWNERS
+spectra init --jira                                                  # add the Atlassian MCP (Jira) to .mcp.json
+spectra metrics [--json]                                             # first-pass rate, fix rounds, hours to merge
+spectra intake <name> --from spec.md                                 # a spec written on claude.ai, findings, an alert -> draft spec
+spectra eval [--list|--case <name>]                                  # run the guardrail evals
 ```
 
 **Each feature**
@@ -249,5 +276,5 @@ spectra accept --reject "totals are wrong for refunds"     # people only: send i
 **Used by the AI and CI (you do not need to run them):** `verify --record <id>` (runs the verify command and records
 the result), `gate <id>` (policy gate, for features without the plan stop), `check <id>` (ready for review or merge;
 CI runs it on every PR), `synced <id>` (documents updated after a spec change), `slice-next <id>`, `ship <id>` (marks
-the PR ready and turns on auto-merge), `autopilot start|block <id>`, `queue next|wait` (the MVP queue), `add`, `capability`, `use`, `hook`.
+the PR ready and turns on auto-merge), `autopilot start|block <id>`, `queue next|wait` (the MVP queue), `config <section.key>` (read by the workflows), `add`, `capability`, `use`, `hook`.
 

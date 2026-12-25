@@ -1,0 +1,35 @@
+# A pull request that changes .claude/ (skills, agents, hooks, rules, CLAUDE.md): the guardrail evals in
+# .claude/evals/ run with headless Claude Code, so a change that lets the AI approve, code before the plan or read
+# secrets is caught before merge. Turn off: [evals].on_pr = false in .claude/spectra.toml. Needs ANTHROPIC_API_KEY.
+name: spectra-evals
+
+on:
+  pull_request:
+    paths: [".claude/**", "CLAUDE.md"]
+
+permissions:
+  contents: read
+
+jobs:
+  evals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          on=$(python3 .claude/scripts/spectra.py config evals.on_pr)
+          [ "$HAS_KEY" = "true" ] || { echo "::notice::ANTHROPIC_API_KEY is not set: skipped"; on=false; }
+          echo "on=$on" >> "$GITHUB_OUTPUT"
+      - if: steps.gate.outputs.on == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - if: steps.gate.outputs.on == 'true'
+        run: npm install -g @anthropic-ai/claude-code
+      - if: steps.gate.outputs.on == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python3 .claude/scripts/spectra.py eval

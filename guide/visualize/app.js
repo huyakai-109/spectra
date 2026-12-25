@@ -35,6 +35,9 @@
     ifRestartP: L('Lần làm hiện tại được cất vào <code>attempts/1/</code> kèm lý do; spec quay về nháp để bạn sửa rồi duyệt lại.',
       'The current attempt is kept in <code>attempts/1/</code> with the reason; the spec goes back to draft so you can edit and approve it again.'),
     ifRestartCmd: L('spectra restart --reason "cần bảng lịch sử duyệt riêng"', 'spectra restart --reason "needs its own approval history table"'),
+    ifCiRed: L('CI trên PR bị đỏ, hoặc bạn muốn sửa nhanh trên PR', 'CI is red on the PR, or you want a quick change on it'),
+    ifCiRedP: L('Claude tự đọc log lỗi, sửa trên chính nhánh đó, tối đa 3 vòng rồi mới gọi người (<code>claude-ci-fix.yml</code>). Muốn sửa gì thì comment <code>@claude ...</code> trên PR. Tắt: <code>[ci].fix</code>, <code>[ci].mention</code> = false.',
+      'Claude reads the failed logs and fixes it on the same branch, at most 3 rounds before it calls a person (<code>claude-ci-fix.yml</code>). For a change, comment <code>@claude ...</code> on the PR. Off: <code>[ci].fix</code>, <code>[ci].mention</code> = false.'),
     ifNoBrowser: L('Không có trình duyệt để so giao diện (CI, máy không có Node)', 'No browser to check the UI (CI, no Node)'),
     ifNoBrowserP: L('Bước so giao diện ghi <code>ui_check: skipped</code> kèm lý do vào <code>report.md</code> và PR; tính năng vẫn đi tiếp. Muốn tắt hẳn: <code>[ui].check = "off"</code>.',
       'The UI check records <code>ui_check: skipped</code> with the reason in <code>report.md</code> and the PR; the feature goes on. To turn it off: <code>[ui].check = "off"</code>.'),
@@ -52,7 +55,7 @@
     spec: 'project-manager, system-architect, ux-designer',
     design: 'project-manager, ux-designer, system-architect, backend-lead',
     plan: 'backend-lead, frontend-lead, devops-engineer, qa-engineer, system-architect',
-    build: 'backend-lead, frontend-lead, ux-designer, qa-engineer, code-reviewer, security-reviewer, project-manager, devops-engineer',
+    build: 'backend-lead, frontend-lead, ux-designer, qa-engineer, code-reviewer, security-reviewer, verifier, project-manager, devops-engineer',
   };
   const OUT = {
     questions: { real: false, text: L(

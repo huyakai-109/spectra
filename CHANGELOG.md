@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.3.0 - 2026-12-25
+
+Closes the remaining plays of the AI-native SDLC playbook. The flow (phases, stops, ways to run, MVP) does not change;
+every addition is on by default and has a switch in `.claude/spectra.toml` (`guide/usage.md`, "New in 1.3").
+
+- **Format and lint after each edit:** a PostToolUse hook runs `[format].command` and `[format].lint` on the file the
+  AI edited; lint errors go back to the AI at once. `init --stack` fills them (prettier + eslint, dotnet format).
+- **CI:** `claude-ci-fix.yml` (Claude fixes a red check on the feature branch, at most `[ci].fix_rounds`, then asks a
+  person), `claude-mention.yml` (`@claude` on a pull request), `deploy.yml` (dev, staging, production with GitHub
+  Environments; production refuses to run unprotected), `spectra-maintain.yml` (weekly audit -> draft spec),
+  `spectra-evals.yml`. `init --ci` puts the stack's toolchain into each of them.
+- **Parallel worktrees and a verifier:** the build action names `isolation: worktree` when several areas build at
+  once; a 10th agent, `verifier`, runs the app against every criterion in the review step.
+- **Risk lock:** the risk is the highest of spec.md, requirements.md and tasks.md, so the AI can raise the risk people
+  set but not lower it.
+- **New commands:** `spectra metrics`, `spectra intake`, `spectra eval`, `spectra config`, `init --jira`.
+- **Guardrail evals** in `.claude/evals/`: no self-approval, no code before the plan, no secrets.
+- **Templates:** managed settings with OpenTelemetry (`templates/managed/`), a spec writer for claude.ai Projects
+  (`templates/claude-ai/`).
+- **Jira:** `jira:` in spec.md goes into commits and the PR title; `[jira]` prepared for reading and updating tickets.
+- Fix rounds are written to the Autopilot log (metrics count them).
+- `doctor` checks that all four Spectra hooks are installed, lists optional workflows that are missing and,
+  for React, whether the browser tool for the UI check is set up. Old references to README sections now point to
+  `guide/reference.md`.
+- Leaner repository: the root `docs/` folder is gone (`init` creates it from `.claude/templates/docs/`, so only
+  `.claude/` is copied into a project); the README is shorter, details live in `guide/`.
+
 ## 1.2.0 - 2026-12-24
 
 Adds one step to the build; nothing that 1.1 does changes for features without mockups or frontend tasks.
@@ -11,7 +38,7 @@ Adds one step to the build; nothing that 1.1 does changes for features without m
   with `ui_check_reason`, shown in the pull request and as a delivery warning.
 - `[ui]` in `spectra.toml`: `check = "auto" | "off"`, `serve`, `url`. `init --stack react` fills them
   (`npm run dev`, `http://localhost:5173`) and adds `.mcp.json` with Playwright MCP (headless, isolated profile).
-- `.mcp.json` is a protected path: the AI cannot add tools to it.
+- `.mcp.json` is a protected path: the AI asks you before it adds or changes a tool there.
 - The pull request template asks for the UI check.
 - `visualize/` moved into `guide/visualize/`: the repository root keeps `.claude/` (the kit), `docs/` (the skeleton
   to copy), `guide/` (for people) and `tests/`.

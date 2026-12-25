@@ -39,7 +39,8 @@ merge: ""                # engine-owned: auto when ship enabled auto-merge
 -->
 
 ## Review
-<!-- code-reviewer (code), system-architect (architecture), security-reviewer (security), ux-designer (built UI).
+<!-- code-reviewer (code), system-architect (architecture), security-reviewer (security), ux-designer (built UI),
+     verifier (each acceptance criterion tried in the running app).
      Severity: Important (must fix before merge) | Nit (optional, at most 5). Status: open | fixed | accepted (reason). -->
 | # | Reviewer | Severity | Where | Finding | Status |
 |---|----------|----------|-------|---------|--------|

@@ -1,5 +1,5 @@
 ---
-description: Build phase of a feature whose plan (tasks.md) people approved - the area leads build the tasks test-first in parallel, the engine records verification, QA checks every acceptance criterion, read-only reviews (code, architecture, security) with fix rounds, then acceptance check, living specs, release notes, the deploy and rollback runbook, and the pull request with auto-merge. Use when building step by step after `spectra approve <id> plan`, or to resume the build of a feature.
+description: Build phase of a feature whose plan (tasks.md) people approved - the area leads build the tasks test-first in parallel, the engine records verification, QA checks every acceptance criterion, the UI check against the mockups, read-only reviews (code, architecture, security) and an independent verifier with fix rounds, then acceptance check, living specs, release notes, the deploy and rollback runbook, and the pull request with auto-merge. Use when building step by step after `spectra approve <id> plan`, or to resume the build of a feature.
 argument-hint: "[feature: number or name; default the active one]"
 allowed-tools: Bash(python3 *spectra.py *), Bash(python *spectra.py *), Bash(py *spectra.py *)
 ---

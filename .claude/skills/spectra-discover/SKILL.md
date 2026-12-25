@@ -14,7 +14,7 @@ allowed-tools: Bash(python3 *spectra.py *), Bash(python *spectra.py *), Bash(py 
    --set "commands.verify=<command>" --set autonomy.merge=<auto|human>`. On Windows without `python3`: `python` or `py -3`.
 
 Then `python3 .claude/scripts/spectra.py doctor`. If the hooks are not running, stop and tell the user the guardrails are off and how
-to fix it (README, "Windows and Python").
+to fix it (guide/reference.md, "Install in a project").
 
 Run the phases in order, or only the one named in the arguments. `docs/README.md` is the map: who writes what.
 
@@ -47,7 +47,7 @@ If designers own UI/UX, create `docs/ux/` from `.claude/templates/docs/ux.md`.
 
 ## Phase 3: Production setup (once per repository)
 1. Offer `python3 .claude/scripts/spectra.py init --ci`: spectra-check, security and claude-review workflows, PR template, CODEOWNERS.
-2. Give the user the GitHub steps only they can do (README, "Production setup"): a ruleset on the default branch that
+2. Give the user the GitHub steps only they can do (guide/reference.md, "CI and auto-merge"): a ruleset on the default branch that
    requires pull requests and the status checks `spectra-check / spectra-gate`, `spectra-check / verify`, `security / secrets`,
    `security / sast`, `security / dependency-review`; "Allow auto-merge" in the repository settings when
    `[autonomy].merge = "auto"` (a required human approval would make every PR wait for a person); real owners in

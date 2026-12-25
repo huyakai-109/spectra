@@ -18,7 +18,7 @@ command -v python >/dev/null 2>&1 && try_py python
 command -v py >/dev/null 2>&1 && try_py py -3
 
 MSG="Python 3.9+ was not found (tried \$SPECTRA_PYTHON, python3, python, py -3), so the Spectra guardrails cannot check this action. Install Python 3.9+ or set SPECTRA_PYTHON, then restart Claude Code."
-if [ "$EVENT" = "stop" ]; then
+if [ "$EVENT" = "stop" ] || [ "$EVENT" = "post" ]; then
   exit 0
 fi
 if [ "$EVENT" = "start" ]; then

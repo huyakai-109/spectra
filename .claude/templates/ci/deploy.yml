@@ -1,0 +1,71 @@
+# Release by environment: dev after each merge to main, then staging, then production. Each job uses a GitHub
+# Environment; give staging and production "Required reviewers" (Settings -> Environments) so a person approves
+# each release there. The production job refuses to run while production has no protection rule.
+# Commands: [deploy].dev / .staging / .production in .claude/spectra.toml; an empty one skips that environment.
+# The AI never runs a deploy: this workflow and the people who approve it do.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  deployments: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  dev:
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      # Set up the toolchain (init --ci --stack fills this in):
+      # - uses: actions/setup-node@v4
+      - name: Deploy to dev
+        run: |
+          cmd=$(python3 .claude/scripts/spectra.py config deploy.dev)
+          if [ -z "$cmd" ]; then echo "::notice::[deploy].dev is empty: nothing to deploy"; exit 0; fi
+          sh -c "$cmd"
+
+  staging:
+    needs: dev
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+      # Set up the toolchain (init --ci --stack fills this in):
+      # - uses: actions/setup-node@v4
+      - name: Deploy to staging
+        run: |
+          cmd=$(python3 .claude/scripts/spectra.py config deploy.staging)
+          if [ -z "$cmd" ]; then echo "::notice::[deploy].staging is empty: nothing to deploy"; exit 0; fi
+          sh -c "$cmd"
+
+  production:
+    needs: staging
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: Production must be protected
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rules=$(gh api "repos/${{ github.repository }}/environments/production" --jq '.protection_rules | length' || echo 0)
+          if [ "${rules:-0}" -lt 1 ]; then
+            echo "::error::The production environment has no protection rule. Add Required reviewers in Settings -> Environments -> production."
+            exit 1
+          fi
+      # Set up the toolchain (init --ci --stack fills this in):
+      # - uses: actions/setup-node@v4
+      - name: Deploy to production
+        run: |
+          cmd=$(python3 .claude/scripts/spectra.py config deploy.production)
+          if [ -z "$cmd" ]; then echo "::notice::[deploy].production is empty: nothing to deploy"; exit 0; fi
+          sh -c "$cmd"

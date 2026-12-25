@@ -1,0 +1,77 @@
+# A check failed on a Spectra pull request: Claude reads the failed logs, fixes the code on the same branch and
+# pushes, at most [ci].fix_rounds times; then it comments that a person is needed. It never weakens, skips or
+# deletes tests and never edits workflows. Turn off: [ci].fix = false in .claude/spectra.toml (or delete this file).
+# Needs the ANTHROPIC_API_KEY secret.
+name: claude-ci-fix
+
+on:
+  workflow_run:
+    workflows: [spectra-check, security]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: read
+  id-token: write
+
+concurrency:
+  group: claude-ci-fix-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  fix:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      startsWith(github.event.workflow_run.head_branch, 'feat/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_branch }}
+          fetch-depth: 0
+      - id: gate
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          on=$(python3 .claude/scripts/spectra.py config ci.fix)
+          [ "$HAS_KEY" = "true" ] || { echo "::notice::ANTHROPIC_API_KEY is not set: skipped"; on=false; }
+          echo "on=$on" >> "$GITHUB_OUTPUT"
+      - id: rounds
+        if: steps.gate.outputs.on == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          base=$(gh pr view "$BRANCH" --json baseRefName -q .baseRefName)
+          done=$(git log --format=%s "origin/$base..HEAD" | grep -c '^fix(ci)' || true)
+          max=$(python3 .claude/scripts/spectra.py config ci.fix_rounds)
+          echo "done=$done" >> "$GITHUB_OUTPUT"; echo "max=$max" >> "$GITHUB_OUTPUT"
+          if [ "$done" -ge "$max" ]; then
+            gh pr comment "$BRANCH" --body "CI is still red after $done automatic fix round(s): a person is needed. Failed run: ${{ github.event.workflow_run.html_url }}"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Set up the toolchain for verify (init --ci --stack fills this in):
+      # - uses: actions/setup-node@v4
+      - if: steps.rounds.outputs.go == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            The check run ${{ github.event.workflow_run.html_url }} failed on branch ${{ github.event.workflow_run.head_branch }}
+            (automatic fix round ${{ steps.rounds.outputs.done }} + 1 of ${{ steps.rounds.outputs.max }}).
+            1. Read the failed logs: gh run view ${{ github.event.workflow_run.id }} --log-failed
+            2. Follow .claude/CLAUDE.md. Find the feature (NNNN in the branch name) and read its tasks.md and design.md.
+            3. Fix the cause in the code. Never weaken, skip or delete a test, never edit .github/workflows or .claude,
+               never change docs/features/*/spec.md. If the failure is in the test itself or outside the plan, do not
+               change anything: comment on the pull request what a person must decide (gh pr comment).
+            4. Run python3 .claude/scripts/spectra.py verify until it passes.
+            5. Commit with a message starting "fix(ci): " and push to the same branch.
+          claude_args: |
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,Edit,Write,Bash(git:*),Bash(gh run view:*),Bash(gh pr comment:*),Bash(gh pr view:*),Bash(python3 .claude/scripts/spectra.py:*),Bash(npm:*),Bash(npx:*),Bash(dotnet:*)"

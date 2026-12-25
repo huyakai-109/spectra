@@ -4,7 +4,8 @@ source: human             # written by people (you, manager, PO, architect); AI 
 id: "{{ID}}"
 title: {{TITLE}}
 status: todo              # todo -> draft when written -> approved by a person: spectra approve
-risk: ""                  # optional: low | medium | high (the AI classifies it if empty)
+risk: ""                  # optional: low | medium | high (the AI classifies it if empty; it may raise it, not lower it)
+jira: ""                  # optional ticket key, e.g. ABC-123: it goes into the commits and the PR title
 created: {{DATE}}
 ---
 

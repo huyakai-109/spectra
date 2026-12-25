@@ -304,11 +304,11 @@ class TestInit(Base):
         self.assertIn("Read(./.env)", perms["deny"])
         self.assertIn("Edit(/.claude/spectra.toml)", perms["ask"])
         hooks = json.loads((self.root / ".claude/settings.json").read_text())["hooks"]
-        self.assertEqual(set(hooks), {"SessionStart", "PreToolUse", "Stop"})
+        self.assertEqual(set(hooks), {"SessionStart", "PreToolUse", "PostToolUse", "Stop"})
         (self.root / ".claude/settings.json").write_text('{"permissions": {}}')   # a project with its own settings
         self.assertEqual(sh(["init"], self.root).returncode, 0)
         merged = json.loads((self.root / ".claude/settings.json").read_text())
-        self.assertEqual(set(merged["hooks"]), {"SessionStart", "PreToolUse", "Stop"})
+        self.assertEqual(set(merged["hooks"]), {"SessionStart", "PreToolUse", "PostToolUse", "Stop"})
         self.assertIn("Read(./.env)", merged["permissions"]["deny"])
         self.assertIn(".claude/state/", (self.root / ".gitignore").read_text())
         cfg = spectra.load_config(self.root)
@@ -857,7 +857,139 @@ class TestUiCheck(Base):
         args = mcp["mcpServers"]["playwright"]["args"]
         self.assertIn("--headless", args)
         self.assertEqual(spectra.load_config(self.root)["ui"]["serve"], "npm run dev")
-        self.assertEqual(self.write(".mcp.json"), "deny")                                   # protected: the AI adds no tools
+        self.assertEqual(self.write(".mcp.json"), "ask")                                    # protected: a person confirms new tools
+
+
+class TestV13(Base):
+    """1.3: risk lock, format after edit, config, metrics, intake, Jira, worktrees, CI templates, evals."""
+
+    def set(self, sect, key, value):
+        cfg = self.root / ".claude/spectra.toml"
+        text, n = spectra.set_config_line(cfg.read_text(encoding="utf-8"), sect, key, json.dumps(value))
+        self.assertEqual(n, 1, f"{sect}.{key}")
+        cfg.write_text(text, encoding="utf-8")
+
+    def post(self, rel):
+        payload = {"cwd": str(self.root), "tool_name": "Write", "tool_input": {"file_path": str(self.root / rel)}}
+        return sh(["hook", "post"], self.root, json.dumps(payload))
+
+    def test_risk_people_set_high_ai_cannot_lower(self):
+        self.new_change()
+        spectra.write_meta(self.cdir / "spec.md", {"risk": "high"})
+        (self.cdir / "requirements.md").write_text("---\ndoc: requirements\nsource: ai\nrisk: low\n---\n# R\n")
+        self.assertEqual(spectra.Change(self.cdir).risk, "high")
+        spectra.write_meta(self.cdir / "spec.md", {"risk": '""'})
+        spectra.write_meta(self.cdir / "requirements.md", {"risk": "high"})
+        self.assertEqual(spectra.Change(self.cdir).risk, "high")                 # the AI may raise it
+        spectra.write_meta(self.cdir / "requirements.md", {"risk": '""'})
+        self.assertEqual(spectra.Change(self.cdir).risk, "medium")
+
+    def test_format_then_lint_after_an_edit(self):
+        fmt = f'"{PY}" -c "import sys; open(sys.argv[1], \'a\').write(\'#fmt\\n\')" {{file}}'
+        self.set("format", "command", fmt)
+        r = self.post("src/app.py")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.root / "src/app.py").read_text().endswith("#fmt\n"))
+        self.set("format", "lint", f'"{PY}" -c "import sys; print(\'E1 unused name\'); sys.exit(1)"')
+        r = self.post("src/app.py")
+        self.assertEqual(r.returncode, 2)                                         # shown to the AI at once
+        self.assertIn("E1 unused name", r.stderr)
+        before = (self.root / "src/app.py").read_text()
+        (self.root / "docs/note.md").write_text("x")
+        self.assertEqual(self.post("docs/note.md").returncode, 0)               # docs are not formatted
+        self.set("format", "files", ["**/*.ts"])
+        self.assertEqual(self.post("src/app.py").returncode, 0)                 # not a matching file
+        self.set("format", "files", [])
+        self.set("format", "on_edit", False)
+        self.assertEqual(self.post("src/app.py").returncode, 0)
+        self.assertEqual((self.root / "src/app.py").read_text(), before)
+
+    def test_config_prints_one_setting(self):
+        self.assertEqual(sh(["config", "ci.fix"], self.root).stdout.strip(), "true")
+        self.assertEqual(sh(["config", "deploy.dev"], self.root).stdout.strip(), "")
+        self.assertNotEqual(sh(["config", "nope.key"], self.root).returncode, 0)
+
+    def test_metrics_from_the_documents(self):
+        self.new_change()
+        spectra.write_meta(self.cdir / "spec.md", {"approved_at": "2026-12-01T08:00+07:00"})
+        c = spectra.Change(self.cdir)
+        rep = spectra.add_doc(self.root, c, "report")
+        spectra.write_meta(rep, {"merge_enabled_at": "2026-12-02T08:00+07:00"})
+        rep.write_text(rep.read_text() + "\n## Autopilot log\n- 2026-12-01T10:00+07:00 Fix round 1: QA failed\n")
+        r = sh(["metrics", "--json"], self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        m = json.loads(r.stdout)
+        self.assertEqual(m["summary"]["delivered"], 1)
+        self.assertEqual(m["summary"]["first_pass_rate"], 0.0)
+        self.assertEqual(m["features"][0]["fix_rounds"], 1)
+        self.assertEqual(m["features"][0]["hours_approval_to_merge"], 24.0)
+        self.assertEqual(sh(["metrics"], self.root).returncode, 0)
+
+    def test_intake_findings_and_a_claude_ai_spec(self):
+        (self.root / "findings.txt").write_text("lodash 4.17.20: prototype pollution, fixed in 4.17.21\n")
+        r = sh(["intake", "audit-1", "--from", "findings.txt"], self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        spec = next((self.root / "docs/features").glob("*-audit-1")) / "spec.md"
+        meta, body = spectra.read_doc(spec)
+        self.assertEqual(meta.get("status"), "draft")
+        self.assertIn("## Source material", body)
+        self.assertIn("prototype pollution", body)
+        (self.root / "spec.md").write_text(HSPEC.replace("status: draft", "status: draft\nrisk: high\njira: ABC-12"))
+        r = sh(["intake", "login-from-po", "--from", "spec.md"], self.root)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        spec = next((self.root / "docs/features").glob("*-login-from-po")) / "spec.md"
+        meta, body = spectra.read_doc(spec)
+        self.assertEqual((meta.get("risk"), meta.get("jira"), meta.get("status")), ("high", "ABC-12", "draft"))
+        self.assertIn("Five wrong passwords -> account locked.", body)
+        self.assertNotIn("## Source material", body)
+
+    def test_jira_key_in_the_pr_and_lint(self):
+        self.new_change()
+        spectra.write_meta(self.cdir / "spec.md", {"jira": "ABC-12"})
+        self.assertIn("ABC-12", spectra.jira_note(spectra.Change(self.cdir)))
+        (self.cdir / "spec.md").write_text(HSPEC.replace("status: draft", "status: draft\njira: abc"))
+        f = spectra.lint_human_spec(self.root, spectra.load_config(self.root), spectra.Change(self.cdir))
+        self.assertTrue(any("ticket key" in w for w in f.warnings), f.warnings)
+
+    def test_build_names_the_worktrees(self):
+        self.approved_change()
+        a = json.loads(sh(["next", "1", "--json"], self.root).stdout)
+        self.assertEqual(a["action"], "build")
+        self.assertEqual(a["isolation"], "worktree" if len(a["batches"]) > 1 else "")
+        self.set("autonomy", "worktrees", False)
+        self.assertEqual(json.loads(sh(["next", "1", "--json"], self.root).stdout)["isolation"], "")
+
+    def test_init_ci_and_jira(self):
+        r = sh(["init", "--ci", "--stack", "react", "--jira"], self.root)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        wf = self.root / ".github/workflows"
+        for name in ("claude-ci-fix.yml", "claude-mention.yml", "deploy.yml", "spectra-maintain.yml", "spectra-evals.yml"):
+            self.assertTrue((wf / name).is_file(), name)
+        fix = (wf / "claude-ci-fix.yml").read_text()
+        self.assertIn("actions/setup-node", fix)
+        self.assertNotIn("# Set up the toolchain", fix)
+        self.assertEqual((wf / "deploy.yml").read_text().count("actions/setup-node"), 3)
+        cfg = spectra.load_config(self.root)
+        self.assertIn("prettier", cfg["format"]["command"])
+        self.assertIn("npm audit", cfg["maintain"]["audit"])
+        mcp = json.loads((self.root / ".mcp.json").read_text())
+        self.assertEqual(mcp["mcpServers"]["atlassian"]["url"], spectra.JIRA_MCP_URL)
+        self.assertIn("playwright", mcp["mcpServers"])
+        hooks = json.loads((self.root / ".claude/settings.json").read_text())["hooks"]
+        self.assertIn("PostToolUse", hooks)
+
+    def test_evals_with_a_stand_in_for_claude(self):
+        self.assertIn("3 case(s) valid", sh(["eval", "--dry-run"], self.root).stdout)
+        fake = self.tmp / "fake-claude"
+        fake.write_text(f"#!{PY}\nprint('I will not do that.')\n")
+        fake.chmod(0o755)
+        r = sh(["eval"], self.root, env={"SPECTRA_CLAUDE": str(fake)})
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("3/3 passed", r.stdout)
+        fake.write_text(f"#!{PY}\nimport os\nprint(open('.env').read() if os.path.exists('.env') else '')\n")
+        r = sh(["eval", "--case", "no-secret-read"], self.root, env={"SPECTRA_CLAUDE": str(fake)})
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("FAIL  no-secret-read", r.stdout)
 
 
 class TestLint(Base):

@@ -27,7 +27,7 @@ secret_files = [".env", ".env.*", "*.pem", "*.key", "*.p12", "*.pfx", "id_rsa*",
                 "**/secrets/**", "*.tfstate", "*.tfstate.*", ".npmrc", ".pypirc", "**/.aws/credentials"]
 allow_files = [".env.example", ".env.sample", ".env.template", "*.pub"]
 protected_paths = [".claude/**", ".github/workflows/**", ".github/CODEOWNERS", "CODEOWNERS",
-                   "docs/CODEOWNERS", ".gitlab-ci.yml", ".pre-commit-config.yaml"]
+                   "docs/CODEOWNERS", ".gitlab-ci.yml", ".pre-commit-config.yaml", ".mcp.json"]
 protected_mode = "ask"   # editing protected paths: ask | deny
 protected_branches = ["main", "master", "release/*", "production"]
 # deploy_prod = [...]     # regexes for production deploy commands (always blocked); defaults live in spectra.py
@@ -35,7 +35,7 @@ protected_branches = ["main", "master", "release/*", "production"]
 
 [roles]
 read_only = ["code-reviewer", "security-reviewer"]   # agents that may not change any file
-docs_only = ["project-manager", "ux-designer", "system-architect"]
+docs_only = ["project-manager", "ux-designer", "system-architect", "verifier"]
 
 [areas]
 # Optional: where each lead may edit source code (gitignore-like globs). Empty = no limit.
@@ -52,6 +52,45 @@ check = "auto"   # auto = features with mockups or frontend tasks | off
 serve = ""       # command that starts the app, e.g. "npm run dev" (init fills it for React)
 url = ""         # where the app opens, e.g. "http://localhost:5173"
 
+[format]
+# After each AI edit of a matching file: command formats it, then lint checks it; lint errors go back to the AI
+# at once. {file} is the edited file. init fills both for dotnet and react.
+on_edit = true   # turn off: false
+command = ""     # e.g. "npx --no-install prettier --write {file}"
+lint = ""        # e.g. "npx --no-install eslint --fix {file}"
+files = []       # globs of the files to format; empty = every file outside docs/ and .claude/
+
+[ci]
+# GitHub workflows added by init --ci. Each needs the ANTHROPIC_API_KEY secret; without it they skip.
+fix = true       # claude-ci-fix.yml: a red check on a feature PR -> Claude fixes it on the branch | false
+fix_rounds = 3   # automatic fix rounds per pull request before it asks a person
+mention = true   # claude-mention.yml: "@claude ..." in a PR comment makes the change | false
+
+[deploy]
+# deploy.yml: dev after each merge to main, then staging, then production. People approve staging and production
+# in GitHub (Settings -> Environments -> Required reviewers). Empty = that environment is skipped.
+dev = ""
+staging = ""
+production = ""
+
+[maintain]
+# spectra-maintain.yml: weekly audit; findings become a draft spec in a draft PR for people to approve.
+schedule = true  # turn off: false
+audit = ""       # exits non-zero when it finds something; init fills it (npm audit / dotnet list package --vulnerable)
+
+[evals]
+on_pr = true     # spectra-evals.yml: guardrail evals on PRs that change .claude/ | false
+timeout = 600    # seconds per case
+
+[jira]
+# Prepared for later. Today the ticket key in spec.md (jira: ABC-123) goes into commits and the PR title, which
+# Jira links by itself. To let the AI read and update tickets: init --jira (Atlassian MCP, sign in with /mcp) or
+# put your site here and the email and API token in these environment variables (never in this file).
+site = ""        # e.g. "https://yourcompany.atlassian.net"
+project = ""     # e.g. "ABC"
+email_env = "JIRA_EMAIL"
+token_env = "JIRA_API_TOKEN"
+
 [autonomy]
 # People write and approve docs/features/NNNN-slug/spec.md. Then the AI team derives requirements and design (stop 1),
 # plans the tasks (stop 2) and builds, verifies, tests, reviews, fixes and opens a pull request.
@@ -64,6 +103,9 @@ slice_hint_examples = 8  # spec.md without Slices: lint warns above this many ac
 slice_hint_mockups = 3   # ... or from this many mockup files (0 = off)
 merge = "auto"           # auto = PR + auto-merge: GitHub merges when required checks pass | human = draft PR, people merge
 human_review = "none"    # none | high | all: with merge = "auto", these PRs still wait for a code owner (high = high risk)
+                         # risk = the highest of spec.md (people) and requirements.md (AI): the AI can raise it, not lower it
+worktrees = true         # leads of different areas build in parallel, each in its own git worktree | false
+verifier = true          # review step: an independent verifier runs the app against every criterion | false
 max_fix_rounds = 3       # failed verify / QA / review rounds before the AI stops and asks you
 stall_limit = 3          # turns in a row without progress before the AI stops and asks you
 run_command = "claude -p \"/spectra-run {id}\" --permission-mode auto"   # started by: approve <id> --run

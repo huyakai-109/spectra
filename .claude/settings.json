@@ -18,7 +18,8 @@
       "Edit(/CODEOWNERS)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
-      "Bash(gh pr merge*)"
+      "Bash(gh pr merge*)",
+      "Edit(/.mcp.json)"
     ]
   },
   "hooks": {
@@ -41,6 +42,18 @@
             "type": "command",
             "timeout": 30,
             "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/scripts/spectra-hook.sh\" pre"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "timeout": 60,
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/scripts/spectra-hook.sh\" post"
           }
         ]
       }

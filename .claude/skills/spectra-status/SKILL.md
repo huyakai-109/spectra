@@ -14,4 +14,4 @@ allowed-tools: Bash(python3 *spectra.py *), Bash(python *spectra.py *), Bash(py 
    stalled (with the reason and the decisions in report.md), the single next step (and who does it: the user
    for approvals and acceptance), and every FAIL or warn line from doctor with how to fix it.
 4. If the hooks are not active, say clearly that the guardrails are off on this machine and point to README,
-   "Windows and Python".
+   guide/reference.md, "Install in a project".

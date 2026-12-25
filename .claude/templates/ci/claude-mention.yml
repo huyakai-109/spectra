@@ -1,0 +1,47 @@
+# Write @claude in a pull request comment or review ("@claude rename this to ..."): Claude makes the change on that
+# pull request's branch, following .claude/CLAUDE.md and the Spectra guardrails. Only people with write access
+# can call it. Turn off: [ci].mention = false in .claude/spectra.toml (or delete this file). Needs ANTHROPIC_API_KEY.
+name: claude-mention
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  claude:
+    if: >-
+      (github.event.issue.pull_request || github.event.pull_request) &&
+      contains(github.event.comment.body || github.event.review.body, '@claude') &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association || github.event.review.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: gate
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          on=$(python3 .claude/scripts/spectra.py config ci.mention)
+          [ "$HAS_KEY" = "true" ] || { echo "::notice::ANTHROPIC_API_KEY is not set: skipped"; on=false; }
+          echo "on=$on" >> "$GITHUB_OUTPUT"
+      # Set up the toolchain for verify (init --ci --stack fills this in):
+      # - uses: actions/setup-node@v4
+      - if: steps.gate.outputs.on == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_args: |
+            --max-turns 40
+            --append-system-prompt "Follow .claude/CLAUDE.md. The change must stay inside the feature's approved tasks.md and design.md; anything else, say what a person must decide. Never weaken, skip or delete tests. Run python3 .claude/scripts/spectra.py verify before pushing."

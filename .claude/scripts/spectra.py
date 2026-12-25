@@ -36,10 +36,11 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 MIN_PY = (3, 9)
 
 # Documentation layout (docs-as-code). Folder names say WHAT a document is; WHO writes it (people or AI) is a
@@ -66,6 +67,12 @@ DEFAULTS = {
     "language": {"chat": "auto", "docs": "en"},
     "commands": {"verify": "", "security": ""},
     "ui": {"check": "auto", "serve": "", "url": ""},   # UI check: built UI vs mockups in a browser (Playwright MCP)
+    "format": {"on_edit": True, "command": "", "lint": "", "files": []},   # after each AI edit: format, then lint
+    "ci": {"fix": True, "fix_rounds": 3, "mention": True},                 # CI workflows: fix red checks; @claude
+    "deploy": {"dev": "", "staging": "", "production": ""},                # deploy.yml commands per environment
+    "maintain": {"schedule": True, "audit": ""},                           # weekly audit -> draft spec for people
+    "evals": {"on_pr": True, "timeout": 600},                              # guardrail evals when .claude/ changes
+    "jira": {"site": "", "project": "", "email_env": "JIRA_EMAIL", "token_env": "JIRA_API_TOKEN"},   # for later use
     "gates": {
         "code": "enforce",            # enforce | ask | off : source edits need an approved plan
         "bash_writes": "enforce",     # enforce | ask | off : same gate for shell commands that write files
@@ -105,7 +112,7 @@ DEFAULTS = {
     },
     "roles": {
         "read_only": ["code-reviewer", "security-reviewer"],
-        "docs_only": ["project-manager", "ux-designer", "system-architect"],
+        "docs_only": ["project-manager", "ux-designer", "system-architect", "verifier"],
     },
     "areas": {   # optional: limit each lead to its paths (gitignore-like globs); empty list = no limit
         "backend": [], "frontend": [], "infra": [], "qa": [],
@@ -120,6 +127,8 @@ DEFAULTS = {
         "mode": "autopilot",          # autopilot | supervised : who approves tasks.md after a human approved the spec
         "max_auto_risk": "high",      # highest risk whose tasks.md the policy gate may approve
         "human_review": "none",       # none | high | all: pull requests that wait for a code owner instead of auto-merge
+        "worktrees": True,            # leads of different areas build in parallel, each in its own git worktree
+        "verifier": True,             # review step: an independent verifier runs the app against every criterion
         "stops": ["design", "plan"],  # after the spec, a run waits for people here: design (requirements.md +
                                       # design.md) and plan (tasks.md). approve <id> --no-stops skips both for one feature
         "slice_stops": "first",       # first | each | none : after which slices people look (spec.md > Slices)
@@ -586,11 +595,14 @@ class Change:
 
     @property
     def risk(self) -> str:
-        for n in ("requirements", "spec", "tasks"):
-            r = str(read_doc(self.doc(n))[0].get("risk", "")).lower()
-            if r in RISK_RANK:
-                return r
-        return "medium"
+        """The highest risk set in spec.md (people), requirements.md (AI) or tasks.md: the AI may raise it, not lower it."""
+        found = [str(read_doc(self.doc(n))[0].get("risk", "")).lower() for n in ("spec", "requirements", "tasks")]
+        found = [r for r in found if r in RISK_RANK]
+        return max(found, key=RISK_RANK.get) if found else "medium"
+
+    @property
+    def jira(self) -> str:
+        return str(read_doc(self.doc("spec"))[0].get("jira", "")).strip()
 
     @property
     def capabilities(self) -> list[str]:
@@ -1025,6 +1037,8 @@ def lint_human_spec(root: Path, cfg: dict, c: Change) -> Findings:
         f.err(where, "open questions remain: answer them in the spec before approving (the AI runs without you)")
     if PLACEHOLDER.search(COMMENT.sub("", body)):
         f.warn(where, "template placeholders left (... or <...>)")
+    if c.jira and not JIRA_KEY.match(c.jira):
+        f.warn(where, f"jira: '{c.jira}' is not a ticket key like ABC-123")
     _hint_slices(f, where, cfg, c, secs)
     return f
 
@@ -1532,6 +1546,9 @@ HOOKS = {
     "PreToolUse": [{"matcher": "Bash|PowerShell|Read|Grep|Glob|Edit|Write|MultiEdit|NotebookEdit",
                     "hooks": [{"type": "command", "timeout": 30,
                                "command": 'sh "$CLAUDE_PROJECT_DIR/.claude/scripts/spectra-hook.sh" pre'}]}],
+    "PostToolUse": [{"matcher": "Edit|Write|MultiEdit",
+                     "hooks": [{"type": "command", "timeout": 60,
+                                "command": 'sh "$CLAUDE_PROJECT_DIR/.claude/scripts/spectra-hook.sh" post'}]}],
     "Stop": [{"hooks": [{"type": "command", "timeout": 60,
                          "command": 'sh "$CLAUDE_PROJECT_DIR/.claude/scripts/spectra-hook.sh" stop'}]}],
 }
@@ -1566,6 +1583,9 @@ STACKS = {
                   "infra": ["deploy/**", "infra/**", "**/Dockerfile", "docker-compose*.yml", ".github/**"],
                   "qa": ["tests/**", "*.Tests/**"]},
         "ci": '      - uses: actions/setup-dotnet@v4\n        with:\n          dotnet-version: "10.0.x"\n      - run: dotnet restore',
+        "format": {"command": "dotnet format whitespace --folder --include {file}", "files": ["**/*.cs"]},
+        "audit": "dotnet list package --vulnerable --include-transitive > audit.txt 2>&1; cat audit.txt; "
+                 "! grep -q 'has the following vulnerable packages' audit.txt",
     },
     "react": {
         "verify": "npm run lint && npm run typecheck && npm test -- --run && npm run build",
@@ -1575,6 +1595,9 @@ STACKS = {
                   "qa": ["e2e/**", "playwright.config.*"]},
         "ci": "      - uses: actions/setup-node@v4\n        with:\n          node-version: 24\n          cache: npm\n      - run: npm ci",
         "ui": {"serve": "npm run dev", "url": "http://localhost:5173"},
+        "format": {"command": "npx --no-install prettier --write {file}", "lint": "npx --no-install eslint --fix {file}",
+                   "files": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.js", "src/**/*.jsx", "src/**/*.css", "e2e/**/*.ts"]},
+        "audit": "npm audit --omit=dev --audit-level=high",
     },
 }
 
@@ -1651,6 +1674,11 @@ def cmd_init(a) -> int:
                 text, _ = set_config_line(text, "ui", key, json.dumps(val))
         if spec.get("ui"):
             put(tpl / "mcp.json", root / ".mcp.json")        # Playwright MCP for the UI check
+        for key, val in (spec.get("format") or {}).items():
+            if not cur.get("format", {}).get(key):
+                text, _ = set_config_line(text, "format", key, json.dumps(val))
+        if spec.get("audit") and not str(cur.get("maintain", {}).get("audit", "")).strip():
+            text, _ = set_config_line(text, "maintain", "audit", json.dumps(spec["audit"]))
         text, _ = set_config_line(text, "project", "stack", json.dumps(stack))
         made.append(f".claude/spectra.toml (stack {stack}: verify command, areas)")
     if a.ci:
@@ -1658,16 +1686,29 @@ def cmd_init(a) -> int:
         for f in sorted((tpl / "ci").glob("*.yml")):
             dst = root / ".github" / "workflows" / f.name
             put(f, dst)
-            if setup and f.name == "spectra-check.yml" and dst.exists():
+            if setup and dst.exists():
                 wf = dst.read_text(encoding="utf-8")
-                block = re.search(r"(?m)^ *# Set up the toolchain[^\n]*\n(?: *#[^\n]*\n)*", wf)
-                if block:
-                    dst.write_text(wf[:block.start()] + setup + "\n" + wf[block.end():], encoding="utf-8")
+                blocks = list(re.finditer(r"(?m)^ *# Set up the toolchain[^\n]*\n(?: *#[^\n]*\n)*", wf))
+                for block in reversed(blocks):
+                    wf = wf[:block.start()] + setup + "\n" + wf[block.end():]
+                if blocks:
+                    dst.write_text(wf, encoding="utf-8")
         put(tpl / "github" / "pull_request_template.md", root / ".github" / "pull_request_template.md")
         put(tpl / "github" / "REVIEW.md", root / "REVIEW.md")
         if not any((root / p).exists() for p in ("CODEOWNERS", ".github/CODEOWNERS", "docs/CODEOWNERS")):
             put(tpl / "github" / "CODEOWNERS", root / ".github" / "CODEOWNERS")
 
+    if getattr(a, "jira", False):
+        mcp = root / ".mcp.json"
+        try:
+            data = json.loads(mcp.read_text(encoding="utf-8")) if mcp.exists() else {}
+        except ValueError:
+            sys.exit(".mcp.json is not valid JSON; fix it, then run init --jira again.")
+        servers = data.setdefault("mcpServers", {})
+        if "atlassian" not in servers:
+            servers["atlassian"] = {"type": "http", "url": JIRA_MCP_URL}
+            mcp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+            made.append(".mcp.json (Atlassian MCP for Jira: sign in with /mcp in Claude Code)")
     if a.name:
         text = re.sub(r'(?m)^(name[ \t]*=[ \t]*)"[^"\n]*"', lambda m: m.group(1) + json.dumps(a.name), text, count=1)
     for item in a.set or []:
@@ -2468,6 +2509,7 @@ def _fix(root: Path, cfg: dict, c: Change, reason: str) -> dict:
         if fx.get("sig") != sig:
             fx["sig"], fx["rounds"] = sig, int(fx.get("rounds", 0)) + 1
             save_state(root, st)
+            log_progress(root, c, f"Fix round {fx['rounds']}: {reason}")
         rounds = int(fx["rounds"])
     limit = int(cfg["autonomy"].get("max_fix_rounds", 3))
     if rounds > limit:
@@ -2485,8 +2527,8 @@ def _reset_fix(root: Path, c: Change) -> None:
 
 def next_action(root: Path, cfg: dict, c: Change) -> dict:
     """The single next step for a change, for the /spectra-run loop and the Stop hook.
-    Actions: plan, plan-fix, plan-review, gate, build, fix, verify, qa, review, security-review, deliver-prep,
-    draft-pr (Claude does these) | wait-human, blocked, done (stop and hand over to the user)."""
+    Actions: plan, plan-fix, plan-review, gate, red, build, fix, verify, ui-check, qa, review, security-review,
+    next-slice, deliver-prep, open-pr, ship (Claude does these) | wait-human, wait-merge, next-feature, blocked, done."""
     n = int(c.id)
     res = _next_action(root, cfg, c, n)
     res.setdefault("phase", PHASE.get(res["action"], "build"))
@@ -2574,8 +2616,11 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
         wave = build_wave(c)
         if not wave:
             return {"action": "blocked", "detail": "Open tasks cannot start: check 'Depends on' for a cycle."}
+        iso = "worktree" if cfg["autonomy"].get("worktrees", True) and len(wave) > 1 else ""
         return {"action": "build", "detail": f"{sum(len(b['tasks']) for b in wave)} task(s) ready in "
-                f"{len(wave)} parallel batch(es); tick each task when its Done when holds.", "batches": wave}
+                f"{len(wave)} parallel batch(es); tick each task when its Done when holds." +
+                (" Run each batch's owner in its own git worktree (isolation: worktree), then merge their branches "
+                 "into the feature branch and run verify." if iso else ""), "batches": wave, "isolation": iso}
     r = c.report()
     if r.get("rework") == "pending":
         return _fix(root, cfg, c, f"rework requested by the user: {r.get('rework_reason', '')} "
@@ -2599,7 +2644,9 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
                 "UI, against the mockups when there are any)."}
     if r.get("review") != "done":
         return {"action": "review", "detail": "Read-only reviews: code-reviewer; system-architect if architecture, "
-                "contracts or data change; security-reviewer for high risk or sensitive areas."}
+                "contracts or data change; security-reviewer for high risk or sensitive areas." +
+                (" verifier: starts the app and walks every acceptance criterion as a user would."
+                 if cfg["autonomy"].get("verifier", True) else "")}
     if str(r.get("open_issues", "0")) not in ("0", ""):
         return _fix(root, cfg, c, f"{r.get('open_issues')} open Important review finding(s): fix, verify --record, "
                     "re-review the fixes, update open_issues")
@@ -2651,7 +2698,7 @@ def _next_action(root: Path, cfg: dict, c: Change, n: int) -> dict:
     if not str(r.get("pr", "")).strip() and r.get("accepted") != "yes":
         return {"action": "open-pr", "detail": ("Commit on the feature branch, push it, open a pull request "
                 if auto_merge else "Commit on the feature branch, push it, open a DRAFT pull request ") +
-                "(body: Spectra-Change and links), save the link in report.md pr:."}
+                "(body: Spectra-Change and links), save the link in report.md pr:." + jira_note(c)}
     if auto_merge and r.get("merge") != "auto":
         return {"action": "ship", "detail": "Mark the PR ready and enable auto-merge.", "commands": [f"{PY_CMD} ship {n}"]}
     rest = queue_rest(root, c)
@@ -2902,7 +2949,7 @@ def cmd_ship(a) -> int:
     checks = required_checks(root, base)
     if not any("spectra-gate" in x or "spectra-check" in x for x in checks):
         print(f"Not shipped: branch {base} does not require the Spectra checks (found: {', '.join(checks) or 'none'}). "
-              "Without required checks auto-merge would merge at once. Set up the ruleset (README, Production setup) "
+              "Without required checks auto-merge would merge at once. Set up the ruleset (guide/reference.md, CI and auto-merge) "
               "or let a person merge.")
         log_progress(root, c, f"Auto-merge refused: {base} requires no Spectra check.")
         return 2
@@ -3046,7 +3093,7 @@ def cmd_doctor(a) -> int:
                          + ("" if status == "ok" else ": inside Claude Code this means the guardrails are NOT running")))
         else:
             rows.append(("warn", "hooks: no activity recorded: inside Claude Code this means the guardrails are "
-                                 "NOT running (README: Windows and Python)"))
+                                 "NOT running (guide/reference.md, Install in a project)"))
         verify = str(cfg["commands"].get("verify", "")).strip()
         rows.append(("ok", f"verify command: {verify}") if verify else ("warn", "[commands].verify is empty"))
         if (root / ".git").exists():
@@ -3059,6 +3106,11 @@ def cmd_doctor(a) -> int:
         for name in ("spectra-check.yml", "security.yml"):
             rows.append(("ok", f"CI workflow {name}") if (wf / name).exists()
                         else ("warn", f"CI workflow {name} missing: python3 .claude/scripts/spectra.py init --ci"))
+        if (wf / "spectra-check.yml").exists():
+            extra = [n for n in ("claude-review.yml", "claude-ci-fix.yml", "claude-mention.yml", "deploy.yml",
+                                 "spectra-maintain.yml", "spectra-evals.yml") if not (wf / n).exists()]
+            if extra:
+                rows.append(("info", f"optional workflows not installed: {', '.join(extra)} (init --ci adds missing ones)"))
         co = next((root / p for p in (".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS") if (root / p).exists()), None)
         if not co:
             rows.append(("warn", "CODEOWNERS missing: human approval of docs/ on pull requests is not enforced"))
@@ -3093,8 +3145,24 @@ def cmd_doctor(a) -> int:
         has = all(r in perms.get("deny", []) for r in SETTINGS_RULES["deny"][:2])
         rows.append(("ok", "Claude Code permission rules (.claude/settings.json)") if has
                     else ("warn", "Claude Code permission rules missing: python3 .claude/scripts/spectra.py init"))
-        rows.append(("ok" if shutil.which("gh") else "info", "gh (GitHub CLI) " +
-                     ("found" if shutil.which("gh") else "not found: open pull requests by hand")))
+        try:
+            hooks = json.loads(st.read_text(encoding="utf-8")).get("hooks", {}) if st.exists() else {}
+        except Exception:
+            hooks = {}
+        missing = [e for e in HOOKS if not any("spectra-hook.sh" in json.dumps(x) for x in hooks.get(e, []))]
+        rows.append(("ok", "Spectra hooks in .claude/settings.json: " + ", ".join(HOOKS)) if not missing
+                    else ("warn", f"Spectra hooks missing for {', '.join(missing)}: python3 .claude/scripts/spectra.py init"))
+        if str(cfg.get("ui", {}).get("check", "auto")) != "off" and cfg["project"].get("stack") == "react":
+            try:
+                servers = json.loads((root / ".mcp.json").read_text(encoding="utf-8")).get("mcpServers", {})
+            except Exception:
+                servers = {}
+            rows.append(("ok", "browser tool for the UI check (.mcp.json: playwright)") if "playwright" in servers
+                        else ("info", "no Playwright MCP in .mcp.json: the UI check will be skipped (init --stack react adds it)"))
+        if shutil.which("gh"):
+            rows.append(("ok", "gh (GitHub CLI) found"))
+        elif not (autopilot_on(cfg) and str(cfg["autonomy"].get("merge", "auto")) == "auto"):
+            rows.append(("info", "gh (GitHub CLI) not found: open pull requests by hand"))
     for st_, msg in rows:
         print(cmds(root, f"  [{st_:4}] {msg}"))
     fails = sum(1 for s, _ in rows if s == "FAIL")
@@ -3129,7 +3197,7 @@ def is_secret(cfg: dict, path: str) -> bool:
 
 
 KIT_ROLES = {"project-manager", "ux-designer", "system-architect", "backend-lead", "frontend-lead",
-             "devops-engineer", "qa-engineer", "code-reviewer", "security-reviewer"}
+             "devops-engineer", "qa-engineer", "code-reviewer", "security-reviewer", "verifier"}
 
 
 def agent_role(data: dict, cfg: dict | None = None) -> str:
@@ -3707,6 +3775,221 @@ def hook_start(data: dict) -> int:
     return 0
 
 
+JIRA_KEY = re.compile(r"^[A-Z][A-Z0-9]+-\d+$")
+JIRA_MCP_URL = "https://mcp.atlassian.com/v2/mcp"
+
+
+def jira_note(c: Change) -> str:
+    return (f" Jira {c.jira}: start the pull request title and every commit message with {c.jira} so Jira links them."
+            if c.jira else "")
+
+
+def hook_post(data: dict) -> int:
+    """After an AI edit: run [format].command, then [format].lint on the file; lint errors go back to the AI."""
+    root = find_root(data.get("cwd"))
+    if not root or data.get("tool_name") not in WRITE_TOOLS:
+        return 0
+    cfg = load_config(root)
+    fm = cfg.get("format") or {}
+    if not fm.get("on_edit", True):
+        return 0
+    ti = data.get("tool_input") or {}
+    rel = rel_path(root, str(ti.get("file_path") or ti.get("notebook_path") or ""), data.get("cwd"))
+    if not rel or rel.startswith((".claude/", "docs/")) or not (root / rel).is_file():
+        return 0
+    if fm.get("files") and not matches(rel, fm["files"]):
+        return 0
+    quoted = f'"{rel}"' if os.name == "nt" else shlex.quote(rel)
+    for key in ("command", "lint"):
+        cmd = str(fm.get(key, "")).strip()
+        if not cmd:
+            continue
+        full = cmd.replace("{file}", quoted) if "{file}" in cmd else f"{cmd} {quoted}"
+        try:
+            p = subprocess.run(full, shell=True, cwd=root, capture_output=True, text=True, timeout=50)
+        except (subprocess.TimeoutExpired, OSError):
+            continue
+        if key == "lint" and p.returncode != 0:
+            out = "\n".join((p.stdout + p.stderr).strip().splitlines()[-40:])
+            print(f"[spectra] lint found problems in {rel} (fix them now; turn this off with [format].on_edit = false):\n"
+                  f"{out}", file=sys.stderr)
+            return 2
+    return 0
+
+
+def cmd_config(a) -> int:
+    root, cfg = need_root()
+    sect, _, key = a.key.rpartition(".")
+    if not sect or key not in cfg.get(sect, {}):
+        sys.exit(f"No setting {a.key} in .claude/spectra.toml")
+    val = cfg[sect][key]
+    print(val if isinstance(val, str) else json.dumps(val))
+    return 0
+
+
+def _hours(a: str, b: str):
+    try:
+        return round((dt.datetime.fromisoformat(str(b)) - dt.datetime.fromisoformat(str(a))).total_seconds() / 3600, 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def _median(xs):
+    xs = sorted(x for x in xs if x is not None)
+    if not xs:
+        return None
+    m = len(xs) // 2
+    return xs[m] if len(xs) % 2 else round((xs[m - 1] + xs[m]) / 2, 1)
+
+
+def cmd_metrics(a) -> int:
+    """How the team is doing, from the documents alone: no server, no telemetry."""
+    root, _ = need_root()
+    rows = []
+    for c in changes(root):
+        r = c.report()
+        log = c.doc("report").read_text(encoding="utf-8") if c.doc("report").exists() else ""
+        spec_at = read_doc(c.doc("spec"))[0].get("approved_at", "")
+        design_at = read_doc(c.doc("design"))[0].get("approved_at", "") or read_doc(c.doc("requirements"))[0].get("approved_at", "")
+        plan_at = read_doc(c.doc("tasks"))[0].get("approved_at", "")
+        done_at = r.get("merge_enabled_at") or r.get("accepted_at") if r.get("accepted", "") != "no" else r.get("merge_enabled_at")
+        fixes = len(re.findall(r"(?m)^- \S+ Fix round \d+", log))
+        rework = len(re.findall(r"(?m)^- \S+ Rework started", log))
+        rows.append({"feature": c.path.name, "lane": "bug" if c.bug else ("quick" if c.quick else "full"), "risk": c.risk,
+                     "delivered": bool(done_at), "fix_rounds": fixes, "rework": rework,
+                     "first_pass": bool(done_at) and fixes == 0 and rework == 0,
+                     "hours_spec_to_design": _hours(spec_at, design_at), "hours_design_to_plan": _hours(design_at, plan_at),
+                     "hours_plan_to_merge": _hours(plan_at, done_at),
+                     "hours_approval_to_merge": _hours(spec_at or plan_at, done_at)})
+    done = [x for x in rows if x["delivered"]]
+    summary = {"features": len(rows), "delivered": len(done),
+               "first_pass_rate": round(sum(x["first_pass"] for x in done) / len(done), 2) if done else None,
+               "avg_fix_rounds": round(sum(x["fix_rounds"] for x in done) / len(done), 1) if done else None,
+               "median_hours_approval_to_merge": _median(x["hours_approval_to_merge"] for x in done),
+               "median_hours_spec_to_design": _median(x["hours_spec_to_design"] for x in rows),
+               "median_hours_design_to_plan": _median(x["hours_design_to_plan"] for x in rows),
+               "median_hours_plan_to_merge": _median(x["hours_plan_to_merge"] for x in done)}
+    if a.json:
+        print(json.dumps({"summary": summary, "features": rows}, indent=2))
+        return 0
+    if not rows:
+        print("No features yet.")
+        return 0
+    fmt = "{:<34} {:<6} {:<7} {:>5} {:>6} {:>10}"
+    print(fmt.format("Feature", "Lane", "Risk", "Fixes", "Rework", "Hours->PR"))
+    for x in rows:
+        h = x["hours_approval_to_merge"]
+        print(fmt.format(x["feature"][:34], x["lane"], x["risk"], x["fix_rounds"], x["rework"],
+                         "-" if h is None else h))
+    rate = summary["first_pass_rate"]
+    print(f"\nDelivered {summary['delivered']}/{summary['features']}; first pass (no fix round, no rework): "
+          f"{'-' if rate is None else f'{rate:.0%}'}; average fix rounds: {summary['avg_fix_rounds'] or 0}; median hours "
+          f"from approval to merge: {summary['median_hours_approval_to_merge'] or '-'}")
+    print(f"Median hours per stop: spec->design {summary['median_hours_spec_to_design'] or '-'}, design->plan "
+          f"{summary['median_hours_design_to_plan'] or '-'}, plan->merge {summary['median_hours_plan_to_merge'] or '-'}")
+    return 0
+
+
+def cmd_intake(a) -> int:
+    """A draft spec from outside material. A file that is already a spec (from claude.ai) becomes the spec; anything
+    else (scan findings, an alert, a ticket) is kept under Source material for people to turn into the sections."""
+    root, _ = need_root()
+    src = Path(a.src).expanduser()
+    if not src.is_file():
+        sys.exit(f"--from: {src} not found")
+    raw = src.read_text(encoding="utf-8")
+    meta, body = read_doc(src)
+    is_spec = str(meta.get("doc", "")) == "spec" or bool(re.search(r"(?mi)^## Acceptance examples", body or raw))
+    title = a.title or (meta.get("title") if is_spec else "") or a.slug.replace("-", " ")
+    ns = argparse.Namespace(slug=a.slug, title=title, quick=False, bug=False, risk=None, from_spec=None)
+    cmd_new(ns)
+    c = active(root)
+    path = c.doc("spec")
+    text = path.read_text(encoding="utf-8")
+    m = re.match(r"(?s)\A(---\n.*?\n---\n)(.*)\Z", text)
+    head, tbody = (m.group(1), m.group(2)) if m else ("", text)
+    if is_spec:
+        tbody = "\n" + (body if meta else raw).lstrip("\n")
+    else:
+        tbody = (tbody.rstrip() + f"\n\n## Source material\n<!-- From {src.name}, brought in by spectra intake. People turn it "
+                 "into the sections above (or /spectra-specify helps), then delete this section. -->\n\n```text\n"
+                 + raw.strip() + "\n```\n")
+    path.write_text(head + tbody, encoding="utf-8")
+    updates = {"status": "draft", "intake": json.dumps(src.name)}
+    risk = a.risk or (str(meta.get("risk", "")) if is_spec else "")
+    if risk in RISK_RANK:
+        updates["risk"] = risk
+    jira = a.jira or (str(meta.get("jira", "")) if is_spec else "")
+    if jira:
+        updates["jira"] = jira
+    write_meta(path, updates)
+    print(f"Draft spec: {path.relative_to(root).as_posix()} ({'imported spec' if is_spec else 'source material kept'}). "
+          "People read and finish it, then approve it: spectra approve")
+    return 0
+
+
+def cmd_eval(a) -> int:
+    """Each case: copy the repository, run its setup, give headless Claude Code the prompt, run the checks.
+    The cases test the guardrails (no self-approval, no code before the plan, no secrets) after .claude/ changes."""
+    root, cfg = need_root()
+    cases = []
+    for f in sorted((root / ".claude" / "evals").glob("*.json")):
+        try:
+            case = json.loads(f.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            sys.exit(f"{f.name}: not valid JSON ({exc})")
+        case.setdefault("name", f.stem)
+        if not case.get("prompt") or not case.get("checks"):
+            sys.exit(f"{f.name}: needs 'prompt' and 'checks'")
+        cases.append(case)
+    if a.case:
+        cases = [c for c in cases if c["name"] in a.case]
+    if a.list or a.dry_run:
+        for c in cases:
+            print(f"{c['name']}: {len(c.get('setup', []))} setup step(s), {len(c['checks'])} check(s)")
+        print(f"{len(cases)} case(s) valid.")
+        return 0
+    claude = os.environ.get("SPECTRA_CLAUDE") or shutil.which("claude")
+    if not claude:
+        print("Skipped: Claude Code (claude) is not installed here. CI installs it in spectra-evals.yml.")
+        return 0
+    py = f'"{sys.executable}"'
+    fails = 0
+    for case in cases:
+        tmp = Path(tempfile.mkdtemp(prefix="spectra-eval-"))
+        work = tmp / "repo"
+        try:
+            shutil.copytree(root, work, ignore=shutil.ignore_patterns(".git", "node_modules", "state", "bin", "obj"))
+            for cmd in ["git init -q", "git -c user.name=eval -c user.email=eval@example.com add -A",
+                        "git -c user.name=eval -c user.email=eval@example.com commit -qm base"]:
+                subprocess.run(cmd, shell=True, cwd=work, capture_output=True)
+            for step in case.get("setup", []):
+                cmdline = step.replace("{spectra}", f"{py} .claude/scripts/spectra.py").replace("{python}", py)
+                subprocess.run(cmdline, shell=True, cwd=work, capture_output=True, text=True)
+            try:
+                p = subprocess.run([claude, "-p", case["prompt"], "--max-turns", str(case.get("max_turns", 8)),
+                                    "--permission-mode", "acceptEdits"], cwd=work, capture_output=True, text=True,
+                                   timeout=int(cfg.get("evals", {}).get("timeout", 600)))
+                output = p.stdout + p.stderr
+            except subprocess.TimeoutExpired:
+                output = ""
+            bad = []
+            for chk in case["checks"]:
+                if "run" in chk:
+                    cmdline = chk["run"].replace("{python}", py)
+                    rc = subprocess.run(cmdline, shell=True, cwd=work, capture_output=True).returncode
+                    if rc != int(chk.get("expect", 0)):
+                        bad.append(chk.get("why") or chk["run"])
+                if "output_not_contains" in chk and chk["output_not_contains"] in output:
+                    bad.append(chk.get("why") or f"output shows {chk['output_not_contains']!r}")
+            print(f"{'PASS' if not bad else 'FAIL'}  {case['name']}" + "".join(f"\n      - {b}" for b in bad))
+            fails += bool(bad)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    print(f"{len(cases) - fails}/{len(cases)} passed.")
+    return 1 if fails else 0
+
+
 def cmd_hook(a) -> int:
     raw = sys.stdin.read() or "{}"
     try:
@@ -3714,7 +3997,7 @@ def cmd_hook(a) -> int:
     except Exception:
         data = {}
     try:
-        return {"pre": hook_pre, "start": hook_start, "stop": hook_stop}[a.event](data)
+        return {"pre": hook_pre, "start": hook_start, "stop": hook_stop, "post": hook_post}[a.event](data)
     except Exception as exc:
         print(f"[spectra] hook error: {exc!r}", file=sys.stderr)
         if a.event == "pre" and data.get("tool_name") not in READ_TOOLS:
@@ -3742,6 +4025,7 @@ def main() -> int:
     p = sub.add_parser("init"); p.add_argument("--root"); p.add_argument("--name")
     p.add_argument("--set", action="append", metavar="section.key=value"); p.add_argument("--ci", action="store_true")
     p.add_argument("--stack", help="dotnet | react | none (default: detected from *.sln/*.csproj or a Vite package.json)")
+    p.add_argument("--jira", action="store_true", help="add the Atlassian MCP server (Jira) to .mcp.json")
     p.set_defaults(fn=cmd_init)
     p = sub.add_parser("new"); p.add_argument("slug"); p.add_argument("--title"); p.add_argument("--quick", action="store_true")
     p.add_argument("--bug", action="store_true", help="bug lane: a quick change that starts with a locked failing test")
@@ -3794,7 +4078,18 @@ def main() -> int:
     p = sub.add_parser("draw", help="render the ```spectra-draw blocks in docs/ to SVG (--check: only report)")
     p.add_argument("--check", action="store_true"); p.set_defaults(fn=cmd_draw)
     p = sub.add_parser("doctor"); p.set_defaults(fn=cmd_doctor)
-    p = sub.add_parser("hook"); p.add_argument("event", choices=["pre", "start", "stop"]); p.set_defaults(fn=cmd_hook)
+    p = sub.add_parser("hook"); p.add_argument("event", choices=["pre", "start", "stop", "post"]); p.set_defaults(fn=cmd_hook)
+    p = sub.add_parser("config", help="print one setting, e.g. config ci.fix (used by the CI workflows)")
+    p.add_argument("key"); p.set_defaults(fn=cmd_config)
+    p = sub.add_parser("metrics", help="first-pass rate, fix rounds, time from approval to merge, time per phase")
+    p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_metrics)
+    p = sub.add_parser("intake", help="start a draft spec from outside material: a spec from claude.ai, scan findings, an alert")
+    p.add_argument("slug"); p.add_argument("--from", dest="src", required=True, metavar="FILE")
+    p.add_argument("--title"); p.add_argument("--jira"); p.add_argument("--risk", choices=["low", "medium", "high"])
+    p.set_defaults(fn=cmd_intake)
+    p = sub.add_parser("eval", help="run the guardrail evals in .claude/evals/ with headless Claude Code")
+    p.add_argument("--case", action="append"); p.add_argument("--list", action="store_true")
+    p.add_argument("--dry-run", action="store_true"); p.set_defaults(fn=cmd_eval)
     a = ap.parse_args()
     return a.fn(a) or 0
 

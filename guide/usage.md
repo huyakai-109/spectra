@@ -14,7 +14,7 @@ How to run Spectra on an MVP, a new feature or existing code. Overview: [README]
 | Skill | Use it for | How often |
 |---|---|---|
 | `/spectra-discover` | set up the repository: vision, roadmap, architecture, repository-specific rules | once per repository; again after big changes (`/spectra-discover architecture`) |
-| `/spectra-specify` | phase 1: write the spec with the agents, with questions and mockups | every feature |
+| `/spectra-specify` | phase 1: write the spec with the agents, with questions and mockups; a spec from claude.ai or findings come in with `spectra intake` | every feature |
 | `/spectra-design` | phase 2: requirements.md + design.md, then stop 1 | every feature, step by step |
 | `/spectra-plan` | phase 3: tasks.md, then stop 2; `--quick` for a small low-risk change without spec or design; `--bug` for a bug fix | every feature, step by step |
 | `/spectra-build` | phase 4: code, verify, QA, review, delivery, pull request | every feature, step by step |
@@ -59,10 +59,12 @@ How to run Spectra on an MVP, a new feature or existing code. Overview: [README]
    `spectra status` shows `MVP queue: 1/3 merged, now 0002-products`. If a feature gets stuck (the spec contradicts
    itself, 3 failed fix rounds), the queue waits there: answer in its `report.md` and run `/spectra-run`.
    Without `--no-stops`, every feature also stops after design and after plan.
-7. **After the MVP**, add features one at a time, step by step (below). Keep *Out of scope* honest: an MVP is mostly
-   what you leave out.
-6. Two repositories (API and web): build the API feature first, then start the web spec from it with
+7. Two repositories (API and web): build the API feature first, then start the web spec from it with
    `spectra new <slug> --from ../api/docs/features/NNNN-slug` ([React frontend and two repositories](standards.md#react-frontend-and-two-repositories)).
+8. **After the MVP**, add features one at a time, step by step (below). Keep *Out of scope* honest: an MVP is mostly
+   what you leave out.
+
+![MVP: describe the app, approve once, then a background queue builds each feature to its own merged pull request](visualize/assets/flow-mvp.svg)
 
 ### New feature (product exists): step by step
 ```text
@@ -76,6 +78,16 @@ spectra approve plan                          # you checked tasks.md
 # then deploy with the runbook in report.md
 ```
 To let the AI go on by itself after an approval, add `--run` to it (`spectra approve design --run`).
+
+| | Step by step | Automatic, with stops | Automatic, straight through |
+|---|---|---|---|
+| Approve the spec with | `spectra approve` | `spectra approve --run` | `spectra approve --run --no-stops` |
+| After design | stop 1; `spectra approve design`, then type `/spectra-plan` | stop 1; `spectra approve design --run` | no stop |
+| After plan | stop 2; `spectra approve plan`, then type `/spectra-build` | stop 2; `spectra approve plan --run` | no stop (the policy gate checks the plan) |
+| Who runs the phases | you, in Claude Code, watching | the AI in the background (`/spectra-run`, log in `.claude/state/runs/`) | the AI in the background |
+| Good for | new features on a product that exists | features where you only check the documents | one feature in one go |
+
+![Automatic with stops: three background runs, one per phase, each ending at the next approval](visualize/assets/flow-auto.svg)
 
 ### Existing code (legacy): step by step, people merge at first
 1. **Make `verify` trustworthy on `main` first.** `init` writes the build and test command; run it. If tests fail
@@ -212,6 +224,38 @@ queue goes on to the next feature after you merge.
 
 For auto-merge, GitHub needs once: **Allow auto-merge**, a ruleset that requires the Spectra checks, and `gh` signed in
 ([CI and auto-merge](reference.md#ci-and-auto-merge)). Without the ruleset the kit refuses to turn auto-merge on.
+
+### What runs on its own, and how to turn it off
+
+Everything below is on after `spectra init --ci` (and `--stack`). The flow itself does not change. To turn one off,
+edit `.claude/spectra.toml` (or delete the workflow file).
+
+| What | What it does | Turn off |
+|---|---|---|
+| Format and lint after each edit | after the AI edits a matching file, the formatter runs, then lint; lint errors go back to the AI at once | `[format].on_edit = false` |
+| Claude fixes red CI | a check fails on a feature PR: Claude reads the logs, fixes the code on the branch, at most 3 rounds, then comments that a person is needed; never touches tests' meaning or workflows | `[ci].fix = false` |
+| `@claude` on the PR | write `@claude ...` in a PR comment (people with write access): Claude makes the change on that branch | `[ci].mention = false` |
+| Parallel worktrees | leads of different areas build at the same time, each in its own git worktree, then their work is merged | `[autonomy].worktrees = false` |
+| Verifier | in the review step, an agent that did not build the feature runs the app and tries every acceptance criterion | `[autonomy].verifier = false` |
+| Release by environment | `deploy.yml`: dev after each merge, then staging, then production; people approve staging and production in GitHub (Settings -> Environments -> Required reviewers); production refuses to run unprotected | leave `[deploy].*` empty |
+| Weekly audit -> draft spec | `spectra-maintain.yml` runs `[maintain].audit`; findings become a draft spec in a draft PR for you to finish and approve | `[maintain].schedule = false` |
+| Guardrail evals | a PR that changes `.claude/` runs `.claude/evals/` with headless Claude Code (no self-approval, no code before the plan, no secrets) | `[evals].on_pr = false` |
+| Risk lock | the risk is the highest of `spec.md` (yours) and `requirements.md` (AI): the AI can raise it, never lower it | always on |
+
+The CI parts need the `ANTHROPIC_API_KEY` secret; without it they skip with a notice.
+
+**Other additions you use when you want:**
+- `spectra metrics`: first-pass rate (no fix round, no rework), fix rounds, hours from approval to merge, hours per
+  stop. From the documents only. For company-wide usage and cost, use the OpenTelemetry file in
+  `.claude/templates/managed/`.
+- **Specs from people without Claude Code:** they write on claude.ai in a Project with the instructions in
+  `.claude/templates/claude-ai/spec-writer.md`; you bring the file in with `spectra intake <name> --from spec.md`,
+  then approve as usual. `intake` also takes scan findings, an alert or a ticket text: it keeps them under Source
+  material of a new draft spec.
+- **Jira:** write the ticket key in `spec.md` (`jira: ABC-123`); the AI starts the PR title and each commit with it,
+  so Jira links them by itself. `[jira]` and `spectra init --jira` (Atlassian MCP) are prepared for letting the AI
+  read and update tickets later; keys go in environment variables, never in a file.
+- **Company rules:** `.claude/templates/managed/` has a managed-settings template and where each OS keeps it.
 
 ### Tips for good results
 1. **Spend the time in `/spectra-specify`.** The spec decides almost everything: answer the agents' questions fully,

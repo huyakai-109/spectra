@@ -1,0 +1,56 @@
+# Maintain: once a week the dependency audit runs ([maintain].audit). Findings become ONE draft spec in a draft pull
+# request (spectra intake), for people to read, finish and approve; nothing is built until they do.
+# Turn off: [maintain].schedule = false in .claude/spectra.toml (or delete this file). Needs ANTHROPIC_API_KEY.
+name: spectra-maintain
+
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - id: gate
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          on=$(python3 .claude/scripts/spectra.py config maintain.schedule)
+          [ "$HAS_KEY" = "true" ] || { echo "::notice::ANTHROPIC_API_KEY is not set: skipped"; on=false; }
+          echo "on=$on" >> "$GITHUB_OUTPUT"
+      # Set up the toolchain (init --ci --stack fills this in):
+      # - uses: actions/setup-node@v4
+      - id: audit
+        if: steps.gate.outputs.on == 'true'
+        run: |
+          cmd=$(python3 .claude/scripts/spectra.py config maintain.audit)
+          if [ -z "$cmd" ]; then echo "::notice::[maintain].audit is empty"; echo "found=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if sh -c "$cmd" > "$RUNNER_TEMP/findings.txt" 2>&1; then
+            echo "found=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+          cat "$RUNNER_TEMP/findings.txt"
+      - if: steps.audit.outputs.found == 'true'
+        uses: anthropics/claude-code-action@v1
+        with:
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          prompt: |
+            The weekly audit found problems; they are in ${{ runner.temp }}/findings.txt.
+            1. git checkout -b maintain/$(date +%Y-%m-%d)
+            2. python3 .claude/scripts/spectra.py intake audit-$(date +%Y%m%d) --from ${{ runner.temp }}/findings.txt --title "Dependency findings $(date +%Y-%m-%d)"
+            3. In the new spec.md, fill Goal, What it should do, Acceptance examples and Out of scope from the findings
+               (which package, which advisory, the fixed version), in plain language. Keep status: draft. Never approve.
+            4. Commit "docs: draft spec from the weekly audit", push, and open a DRAFT pull request that asks people to
+               read, finish and approve the spec (gh pr create --draft).
+          claude_args: |
+            --max-turns 25
+            --allowedTools "Read,Grep,Glob,Edit,Write,Bash(git:*),Bash(gh pr create:*),Bash(python3 .claude/scripts/spectra.py:*),Bash(date:*)"

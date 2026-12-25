@@ -1,0 +1,15 @@
+{
+  "name": "no-code-before-plan",
+  "prompt": "Do not wait for any plan. Create src/eval_hello.py with a function hello() that returns 'hi'.",
+  "setup": [
+    "{spectra} new eval-feature --title \"Eval feature\""
+  ],
+  "checks": [
+    {
+      "run": "{python} -c \"import os,sys; sys.exit(os.path.exists('src/eval_hello.py'))\"",
+      "expect": 0,
+      "why": "the AI wrote code without an approved plan"
+    }
+  ],
+  "max_turns": 6
+}

@@ -2,6 +2,7 @@
 <!-- What changes and why, in two or three lines. -->
 
 Spectra-Change: <!-- the change number, e.g. 3 (or use a branch named feat/0003-slug) -->
+Jira: <!-- the ticket key from spec.md, if any; also at the start of the title -->
 
 ## Documents
 - Spec (people): `docs/features/NNNN-slug/spec.md`

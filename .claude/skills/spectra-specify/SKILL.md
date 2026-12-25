@@ -14,6 +14,9 @@ If `.claude/spectra.toml` does not exist, run the Preflight of `/spectra-discove
 
 With `--mvp`, follow "MVP: a whole first release" at the end instead of the steps below.
 
+Outside material (a spec written on claude.ai with `.claude/templates/claude-ai/spec-writer.md`, a ticket, scan findings): `python3 .claude/scripts/spectra.py intake <slug> --from <file>` makes the draft; then go on from step 2.
+A Jira ticket: put its key in the front matter (`jira: ABC-123`).
+
 1. **Feature.** Use the given spec.md, or create one: `python3 .claude/scripts/spectra.py new <short-english-slug> --title "<title>"`
    (it becomes the active feature, so the user can type `spectra approve`, `/spectra-design` ... without a number).
 2. **Gather.** Take the user's notes, meeting output or pasted requirements. Keep their words. Read

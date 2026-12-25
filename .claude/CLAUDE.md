@@ -1,4 +1,4 @@
-## Workflow: Spectra 1.1 (spec-driven development)
+## Workflow: Spectra 1.3 (spec-driven development)
 
 <!-- Claude Code reads .claude/CLAUDE.md as project instructions. If the project already has a CLAUDE.md at its
      root, both are loaded. -->
